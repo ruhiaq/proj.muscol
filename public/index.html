@@ -1317,7 +1317,7 @@ function toggleQueue(force) {
 }
 $("#qBtn").onclick = () => toggleQueue();
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || document.querySelector("dialog[open]")) return; // 팝업 창이 열려 있으면 그 창만 닫힘
   if (qOpen()) toggleQueue(false); else if (npOpen()) closeNP();
 });
 document.addEventListener("pointerdown", (e) => {
@@ -1658,57 +1658,6 @@ function fillQ(box) {
   if (cur && sc && sc.scrollHeight > sc.clientHeight)
     sc.scrollTop += cur.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3;
 }
-function renderNPQ() { fillQ($("#npQ")); fillQ($("#sideQ")); }
-function removeFromQueue(i) {
-  queue.splice(i, 1);
-  if (i < qpos) qpos--;
-  saveQueue();
-  refreshQueueUIs();
-  prefetch();
-}
-function fillQ(box) {
-  box.replaceChildren();
-  if (!queue.length) {
-    const e = document.createElement("div");
-    e.className = "mut sm";
-    e.textContent = "곡을 재생하면 재생 목록이 여기에 보여요.";
-    box.append(e);
-    return;
-  }
-  const lab = (txt) => { const d = document.createElement("div"); d.className = "qlab"; d.textContent = txt; return d; };
-  const from = Math.max(0, qpos - 30), to = Math.min(queue.length, qpos + 101);
-  const rest = queue.slice(qpos + 1).reduce((n, id) => n + ((tracks[byId(id)] || {}).duration_sec || 0), 0);
-  if (from > 0) box.append(lab("… 앞의 " + from + "곡"));
-  for (let i = from; i < to; i++) {
-    const t = tracks[byId(queue[i])];
-    if (!t) continue;
-    if (i === from && i < qpos) box.append(lab("지난 곡"));
-    if (i === qpos) box.append(lab("지금 재생 중"));
-    if (i === qpos + 1) box.append(lab("다음 곡 · " + (queue.length - qpos - 1) + "곡" + (rest ? " · 약 " + tfmt(rest) : "")));
-    const d = document.createElement("div");
-    d.className = "nq" + (i < qpos ? " past" : "") + (i === qpos ? " on" : "");
-    const tx = document.createElement("div");
-    tx.className = "tx";
-    const ti = document.createElement("div");
-    ti.className = "ti";
-    ti.textContent = t.title;
-    const ar = document.createElement("div");
-    ar.className = "ar";
-    ar.textContent = t.artist || "";
-    tx.append(ti, ar);
-    const du = document.createElement("span");
-    du.className = "dur";
-    du.textContent = fmt(t.duration_sec);
-    d.append(coverMark(t, i === qpos), tx, du);
-    if (i > qpos) d.append(btn("x", () => removeFromQueue(i), "재생 목록에서 빼기"));
-    d.onclick = () => { if (i !== qpos) { qpos = i; play(byId(queue[qpos]), true); } };
-    box.append(d);
-  }
-  if (qpos >= queue.length - 1) box.append(lab("마지막 곡이에요"));
-  const cur = box.querySelector(".nq.on"), sc = box.closest(".np-q, #side");
-  if (cur && sc && sc.scrollHeight > sc.clientHeight)
-    sc.scrollTop += cur.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3;
-}
 function refreshQueueUIs() { if (qOpen()) renderQueue(); renderNPQ(); }
 $("#npClose").onclick = closeNP;
 $("#sideArt").onclick = openNP;
@@ -1901,7 +1850,7 @@ $("#eqSave").onclick = () => {
 $("#eqOn").onchange = () => { eq.on = $("#eqOn").checked; eqChange(); };
 $("#eqReset").onclick = () => { eq.g = new Array(10).fill(0); eq.on = false; eqChange(); };
 $("#eqX").onclick = () => eqDlg.close();
-const openEq = () => { eqUi(); renderEqUser(); eqDlg.showModal(); };
+function openEq() { eqUi(); renderEqUser(); eqDlg.showModal(); }
 $("#npEq").onclick = openEq;
 eqUi();
 renderEqUser();
