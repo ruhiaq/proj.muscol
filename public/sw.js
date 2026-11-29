@@ -1,6 +1,7 @@
+// GitHub 경로: public/sw.js
 // 앱 화면(HTML 등)을 기기에 보관해서 인터넷이 없어도 열리게 합니다.
 // /api/ 요청과 다른 사이트(B2, Supabase) 요청은 건드리지 않습니다.
-const V = "v1";
+const V = "v2";
 const SHELL = ["/", "/manifest.json", "/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -28,5 +29,13 @@ self.addEventListener("fetch", (e) => {
         return res;
       })
       .catch(() => caches.match(r).then((m) => m || caches.match("/")))
+  );
+});
+
+// 저장 진행 알림을 누르면 앱으로 돌아옵니다.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window" }).then((cs) => (cs.length ? cs[0].focus() : self.clients.openWindow("/")))
   );
 });
