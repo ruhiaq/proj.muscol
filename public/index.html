@@ -393,6 +393,7 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
         <h3>재생</h3>
         <div class="row"><span>곡을 선택하면 재생 화면 자동으로 열기<small>이 기기에만 적용돼요</small></span><label class="switch"><input type="checkbox" id="setAuto"><span class="trk"></span></label></div>
         <div class="row"><span>이퀄라이저<small>10밴드, 내 프리셋 저장</small></span><button class="ghost" id="setEq">열기</button></div>
+        <div class="row"><span>다음 곡 미리 받아 두기<small>재생 중에 다음 곡을 미리 내려받아서, 곡이 넘어갈 때 기다림 없이 바로 이어져요. 데이터가 걱정되면 꺼 주세요 (건너뛴 곡은 받은 만큼 낭비돼요)</small></span><label class="switch"><input type="checkbox" id="setPre"><span class="trk"></span></label></div>
       </div>
       <div class="card">
         <h3>오프라인 저장</h3>
@@ -612,6 +613,7 @@ async function load() {
   pruneQueue();
   render();
   if (tab === "edit") renderEdit();
+  primeUrls();
 }
 const collator = new Intl.Collator("ko");
 let ctx = "lib", tab = "lib"; // ctx: 지금 재생 중인 목록의 출처("lib" 듣기 / "pl" 플레이리스트)
@@ -757,6 +759,23 @@ async function del(t) {
 
 /* ---------- 재생 ---------- */
 const cache = {};
+let primeBusy = false;
+async function primeUrls() {
+  if (primeBusy || !navigator.onLine) return;
+  primeBusy = true;
+  try {
+    const need = tracks.filter((t) => !saved.has(t.file_key) && !(cache[t.file_key] && cache[t.file_key].exp > Date.now() + 600000));
+    for (let i = 0; i < need.length; i += 100) {
+      const keys = need.slice(i, i + 100).map((t) => t.file_key);
+      const r = await api("/api/play-urls", { method: "POST", body: JSON.stringify({ keys }) });
+      if (!r.ok) break;
+      const d = await r.json();
+      for (const k of keys) if (d.urls && d.urls[k]) cache[k] = { url: d.urls[k], exp: Date.now() + (d.expiresIn - 300) * 1000 };
+    }
+  } catch {}
+  primeBusy = false;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && tracks.length) primeUrls(); });
 async function urlFor(key) {
   const c = cache[key];
   if (c && c.exp > Date.now()) return c.url;
@@ -818,17 +837,37 @@ async function resolveSrc(t) {
   if (!navigator.onLine) throw new Error("오프라인이라 저장된(⬇) 곡만 재생할 수 있어요");
   return { id: t.id, url: await urlFor(t.file_key), blob: false };
 }
+let preCtl = null;
+const preOn = () => localStorage.getItem("preload") !== "0";
 async function prefetch() {
   if (!queue.length) return;
   let p = qpos + 1;
   if (p >= queue.length) { if (rep !== 1) return; p = 0; }
   const t = tracks[byId(queue[p])];
   if (!t || (pre && pre.id === t.id)) return;
+  if (preCtl) { preCtl.abort(); preCtl = null; }
   try {
     const r = await resolveSrc(t);
     if (pre && pre.blob) URL.revokeObjectURL(pre.url);
     pre = r;
+    if (!r.blob) warmNext(t, r.url);
   } catch {}
+}
+// 지금 곡이 몇 초 이어지면, 다음 곡 파일을 통째로 받아 둠 → 곡이 넘어갈 때 기다림 없이 바로 이어짐
+function warmNext(t, url) {
+  if (!preOn() || (navigator.connection && navigator.connection.saveData)) return;
+  const ctl = (preCtl = new AbortController());
+  setTimeout(async () => {
+    if (ctl.signal.aborted || audio.paused) return;
+    try {
+      const res = await fetch(url, { signal: ctl.signal });
+      if (!res.ok) return;
+      if (Number(res.headers.get("Content-Length")) > 60 * 1048576) { ctl.abort(); return; }
+      const blob = await res.blob();
+      if (ctl.signal.aborted || !pre || pre.id !== t.id) return;
+      pre = { id: t.id, url: URL.createObjectURL(blob), blob: true };
+    } catch {}
+  }, 4000);
 }
 function announce(t) {
   setText(".tdur", tfmt(t.duration_sec));
@@ -856,9 +895,9 @@ async function play(i, keep) {
   curId = t.id;
   if (!keep) buildQueue(t.id);
   pendingSeek = 0;
-  saveQueue();
   const my = ++playSeq;
-  announce(t); // 화면이 꺼져 있어도 반영되도록 가장 먼저 갱신
+  if (preCtl) { preCtl.abort(); preCtl = null; }
+  $("#now").textContent = t.title + (t.artist ? " — " + t.artist : "");
   if (needGraph()) ensureGraph();
   applyTrackGain();
   try {
@@ -868,7 +907,10 @@ async function play(i, keep) {
     curBlob = r.blob ? r.url : null;
     audio.src = r.url;
     if (prev) URL.revokeObjectURL(prev);
-    await audio.play();
+    const started = audio.play(); // 소리 시작을 먼저 요청하고,
+    announce(t);                  // 화면(재생 화면, 잠금 화면 정보) 갱신은 그 직후에
+    saveQueue();
+    await started;
   } catch (e) {
     if (my !== playSeq || e.name === "AbortError") return; // 다른 곡 요청에 밀려난 것일 뿐 진짜 실패가 아님
     $("#now").textContent = "재생 실패: " + e.message;
@@ -876,7 +918,6 @@ async function play(i, keep) {
     return;
   }
   if (my !== playSeq) return;
-  $("#now").textContent = t.title + (t.artist ? " — " + t.artist : "");
   render();
   const cu = coverUrl(t), pc = $("#pcov");
   pc.classList.toggle("hide", !cu);
@@ -1823,6 +1864,7 @@ $("#setAuto").onchange = () => setAutoOpen($("#setAuto").checked);
 function renderSettings() {
   $("#setAuto").checked = autoOpen();
   $("#setNotif").checked = notifOn();
+  $("#setPre").checked = preOn();
   const keys = [...saved];
   const bytes = keys.reduce((n, k) => n + ((tracks.find((x) => x.file_key === k) || {}).file_size || 0), 0);
   $("#offInfo").textContent = "이 기기에 저장된 곡: " + keys.length + "곡 · 약 " + Math.round(bytes / 1048576) + "MB";
@@ -1859,6 +1901,7 @@ $("#setRefresh").onclick = async () => {
   location.reload();
 };
 $("#setLogout").onclick = logout;
+$("#setPre").onchange = () => localStorage.setItem("preload", $("#setPre").checked ? "1" : "0");
 let ty = null;
 npEl.addEventListener("touchstart", (e) => { ty = e.target.closest(".np-q, input") ? null : e.touches[0].clientY; }, { passive: true });
 npEl.addEventListener("touchend", (e) => { if (ty != null && e.changedTouches[0].clientY - ty > 90) closeNP(); ty = null; }, { passive: true });
