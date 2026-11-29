@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Musecoll</title>
 <link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#111318">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -186,6 +187,45 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   #login{grid-column:1/-1}
   #side{display:block;position:sticky;top:88px;max-height:calc(100vh - 88px - 96px);overflow-y:auto;padding-bottom:12px}
 }
+.thw{position:relative;width:44px;height:44px;flex:none}
+.thw .th{width:100%;height:100%}
+.tl .thw{width:48px;height:48px}
+.pm{position:absolute;inset:0;border-radius:6px;background:rgba(0,0,0,.58);display:flex;align-items:center;justify-content:center;gap:2px}
+.pm i{width:3px;height:14px;background:#fff;border-radius:2px;animation:eqb .9s ease-in-out infinite}
+.pm i:nth-child(2){animation-delay:.2s}
+.pm i:nth-child(3){animation-delay:.4s}
+@keyframes eqb{0%,100%{height:4px}50%{height:16px}}
+body.paused .pm i{animation-play-state:paused}
+.nq{position:relative}
+.nq.past{opacity:.45}
+.nq.past .ti{font-weight:500}
+.nq.on{background:rgba(139,92,246,.2);box-shadow:inset 3px 0 var(--acc)}
+.nq.on .ti{color:#fff}
+.nq .tx{flex:1;min-width:0}
+.nq .ti,.nq .ar{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nq .dur{font-size:12px}
+.qlab{margin:12px 4px 4px;font-size:12px;font-weight:700;letter-spacing:.3px;color:var(--mut)}
+.np-ctl2{gap:6px}
+.grp{display:flex;align-items:center;gap:2px}
+.tbadge{font-size:12px;color:var(--acc);margin-right:4px}
+.tbadge:empty{display:none}
+.volrow{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+.volrow input{flex:1;min-width:0}
+.volrow span{min-width:92px}
+button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:12px}
+#eqDlg,#pdlg,#gdlg{width:min(560px,92vw)}
+.eqs{display:flex;justify-content:space-between;gap:6px;margin:14px 0 6px}
+.band{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1}
+.band .db{font-size:12px;color:var(--fg);min-height:16px}
+.sl{position:relative;width:34px;height:170px}
+.sl input{position:absolute;left:50%;top:50%;width:160px;transform:translate(-50%,-50%) rotate(-90deg)}
+.sw{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.gp{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;margin-top:12px}
+.gi{text-align:left;cursor:pointer}
+.gi .pcov{border-radius:10px}
+.gi .lb{margin-top:6px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gi:hover .pcov{outline:2px solid var(--acc)}
+.hero{position:relative}
 </style>
 </head>
 <body>
@@ -197,7 +237,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <span>Musecoll</span>
   </div>
   <nav id="nav" class="tabs hide">
-    <button id="nv-lib" data-t="lib" class="on">듣기</button>
+    <button id="nv-lib" data-t="lib" class="on">라이브러리</button>
     <button id="nv-edit" data-t="edit">곡 편집</button>
     <button id="nv-add" data-t="add">곡 추가</button>
     <button id="nv-pl" data-t="pl">플레이리스트</button>
@@ -267,13 +307,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       </div>
       <div id="plDetail" class="hide">
         <div class="hero">
+          <button class="ib" id="plMore" data-ic="more" title="플레이리스트 설정" style="position:absolute;top:10px;right:10px"></button>
           <div class="phd"><div class="pcov bigcov" id="plCov"></div><div><button class="ghost sm" id="plBack">← 목록</button><h2 id="plName"></h2><div class="mut" id="plSub"></div></div></div>
-          <div class="acts">
-            <button class="pri" id="plPlay"><span data-ic="play"></span>재생</button>
-            <button class="ghost" id="plSave">기기에 저장</button>
-            <button class="ghost" id="plRen">이름</button>
-            <button class="ghost" id="plDel">삭제</button>
-          </div>
+          <div class="acts"><button class="pri" id="plPlay"><span data-ic="play"></span>재생</button></div>
         </div>
         <ul id="plTracks" class="tl"></ul>
         <p class="mut" id="plEmpty"></p>
@@ -283,7 +319,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <aside id="side" class="hide">
     <div id="sideArt" class="side-art empty" title="재생 화면 열기"><span data-ic="music"></span></div>
     <div class="side-meta"><div id="sideTitle" class="np-title">재생 중인 곡이 없어요</div><div id="sideArtist" class="mut"></div></div>
-    <h3>다음 곡</h3>
+    <h3>재생 목록</h3>
     <div id="sideQ"></div>
   </aside>
 </main>
@@ -331,11 +367,19 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
           <button class="ib" id="npRep" data-ic="repeat" title="반복"></button>
         </div>
         <div class="np-ctl2">
-          <button class="ib" id="npFav" title="즐겨찾기"></button>
-          <span class="vol"><button class="ib" id="npMute" title="음소거"></button><input id="npVol" type="range" min="0" max="100" value="100" style="width:110px"></span>
+          <div class="grp">
+            <button class="ib" id="npFav" title="즐겨찾기"></button>
+            <button class="ib" id="npPl" data-ic="listPlus" title="플레이리스트에 담기/빼기"></button>
+            <button class="ib" id="npDl" title="오프라인 저장"></button>
+          </div>
+          <div class="grp">
+            <button class="ib" id="npTimer" data-ic="clock" title="취침 타이머"></button><span class="tbadge" id="tBadge"></span>
+            <button class="ib" id="npEq" data-ic="sliders" title="이퀄라이저"></button>
+            <span class="vol"><button class="ib" id="npMute" title="음소거"></button><input id="npVol" type="range" min="0" max="100" value="100" style="width:100px"></span>
+          </div>
         </div>
       </div>
-      <div class="np-q"><h3>다음 곡</h3><div id="npQ"></div></div>
+      <div class="np-q"><h3>재생 목록</h3><div id="npQ"></div></div>
     </div>
   </div>
 </div>
@@ -343,6 +387,15 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p id="msg"></p>
 <div id="qPanel" class="hide"></div>
 <dialog id="dlg"><div id="dlgBody"></div><button class="mi" id="dlgX">닫기</button></dialog>
+<dialog id="eqDlg">
+  <div class="bar"><h2 style="margin:0">이퀄라이저</h2><label class="sw"><input type="checkbox" id="eqOn"> 사용</label></div>
+  <div class="chips" id="eqPresets"></div>
+  <div class="eqs" id="eqBands"></div>
+  <p class="mut sm" id="eqNote">슬라이더를 움직이면 자동으로 켜져요. 저장한 곡과 스트리밍 곡 모두에 적용돼요.</p>
+  <div class="bar"><button class="ghost" id="eqReset">초기화</button><button class="mi" id="eqX" style="width:auto">닫기</button></div>
+</dialog>
+<dialog id="pdlg"><div id="pdBody"></div><button class="mi" id="pdX">닫기</button></dialog>
+<dialog id="gdlg"><div id="gBody"></div><button class="mi" id="gX">닫기</button></dialog>
 <input id="coverIn" type="file" accept="image/*" class="hide">
 
 <script>
@@ -368,12 +421,18 @@ const ICONS = {
   trash: I('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'),
   music: I('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
   dl: I('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+  clock: I('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'),
+  sliders: I('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'),
+  listPlus: I('<line x1="3" y1="6" x2="14" y2="6"/><line x1="3" y1="12" x2="14" y2="12"/><line x1="3" y1="18" x2="10" y2="18"/><line x1="18" y1="9" x2="18" y2="19"/><line x1="13" y1="14" x2="23" y2="14"/>'),
+  dlDone: I('<circle cx="12" cy="12" r="10"/><polyline points="8 12 11 15 16 9"/>'),
+  x: I('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'),
   upload: I('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>'),
 };
 const setIc = (el, name) => (el.innerHTML = ICONS[name]);
 document.querySelectorAll("[data-ic]").forEach((e) => setIc(e, e.dataset.ic));
 setIc($("#pp"), "play"); setIc($("#favBtn"), "heart"); setIc($("#mute"), "vol");
-setIc($("#npPP"), "play"); setIc($("#npFav"), "heart"); setIc($("#npMute"), "vol");
+setIc($("#npPP"), "play"); setIc($("#npFav"), "heart"); setIc($("#npMute"), "vol"); setIc($("#npDl"), "dl");
+document.body.classList.add("paused");
 const audio = $("#audio");
 let CFG, S = null, tracks = [], curId = null, shuffle = false, rep = 0, queue = [], qpos = -1, plists = [], plId = null, plItems = [], coverTarget = null, allPl = [], saved = new Set(), curBlob = null, favView = false, pendingSeek = 0, lastSave = 0;
 const LIMIT_GB = 9.5;
@@ -421,7 +480,7 @@ const fmt = (s) => (s ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).pa
 
 async function load() {
   try {
-    tracks = await sb("/rest/v1/tracks?select=id,title,artist,duration_sec,file_key,file_size,cover_path,fav&order=created_at.desc&limit=1000");
+    tracks = await sb("/rest/v1/tracks?select=id,title,artist,duration_sec,file_key,file_size,cover_path,fav,vol_pct&order=created_at.desc&limit=1000");
     await loadPlaylists();
     cacheNow();
     const used = await sb("/rest/v1/rpc/used_bytes", { method: "POST", body: "{}" });
@@ -463,6 +522,18 @@ function thumb(t, onclick) {
   if (onclick) { th.onclick = onclick; th.classList.add("clk"); }
   return th;
 }
+function coverMark(t, playing) {
+  const w = document.createElement("div");
+  w.className = "thw";
+  w.append(thumb(t));
+  if (playing) {
+    const m = document.createElement("div");
+    m.className = "pm";
+    m.innerHTML = "<i></i><i></i><i></i>";
+    w.append(m);
+  }
+  return w;
+}
 function rowsInto(ul, v, mode) {
   ul.replaceChildren();
   v.forEach((t, n) => {
@@ -494,7 +565,7 @@ function rowsInto(ul, v, mode) {
     const hb = btn(t.fav ? "heartF" : "heart", () => toggleFav(t), "즐겨찾기");
     if (t.fav) hb.classList.add("hot");
     ra.append(hb, btn("more", () => menu(t, mode), "더 보기"));
-    li.append(num, thumb(t), tx, du, ra);
+    li.append(num, coverMark(t, playing), tx, du, ra);
     li.onclick = () => { ctx = mode; userPlay(byId(t.id)); };
     ul.append(li);
   });
@@ -512,7 +583,7 @@ function render() {
   rowsInto($("#list"), v, "lib");
   const pv = plId ? plTracks() : [];
   rowsInto($("#plTracks"), pv, "pl");
-  $("#plEmpty").textContent = plId && !pv.length ? "비어 있어요. '듣기' 탭에서 곡 옆의 ⋯ 메뉴로 담아 보세요." : "";
+  $("#plEmpty").textContent = plId && !pv.length ? "비어 있어요. '라이브러리' 탭에서 곡 옆의 ⋯ 메뉴로 담아 보세요." : "";
   syncFavBtn();
 }
 const btn = (name, fn, title) => {
@@ -637,6 +708,8 @@ async function play(i, keep) {
   saveQueue();
   const my = ++playSeq;
   announce(t); // 화면이 꺼져 있어도 반영되도록 가장 먼저 갱신
+  if (needGraph()) ensureGraph();
+  applyTrackGain();
   try {
     const r = await resolveSrc(t);
     if (my !== playSeq) { if (r.blob) URL.revokeObjectURL(r.url); return; } // 더 새로운 요청이 있음
@@ -675,7 +748,10 @@ function toggleShuffle() { shuffle = !shuffle; ctlUi(); if (curId) { buildQueue(
 function cycleRepeat() { rep = (rep + 1) % 3; audio.loop = rep === 2; ctlUi(); }
 $("#shuf").onclick = $("#npShuf").onclick = toggleShuffle;
 $("#rep").onclick = $("#npRep").onclick = cycleRepeat;
-audio.onended = () => step(1, true); // 연속 재생
+audio.onended = () => {
+  if (sleepEnd) { sleepEnd = false; sleepUi(); toast("취침 타이머: 곡이 끝나서 멈췄어요"); return; }
+  step(1, true); // 연속 재생
+};
 audio.addEventListener("play", () => { if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; });
 audio.addEventListener("pause", () => { if ("mediaSession" in navigator && !audio.ended) navigator.mediaSession.playbackState = "paused"; });
 audio.addEventListener("loadedmetadata", () => {
@@ -836,13 +912,13 @@ async function savePlaylist() {
   }
   $("#msg").textContent = "저장 완료";
 }
-$("#plSave").onclick = savePlaylist;
 
 async function menu(t, mode) {
   const labels = [], acts = [];
   const add = (l, f) => { labels.push(l); acts.push(f); };
   if (mode === "pl") add("플레이리스트에서 빼기", () => removeFrom(t));
   else add("플레이리스트에 담기", () => addTo(t));
+  if (mode === "pl") add("대표 이미지로 설정", () => setPlCover(t.id));
   add("다음에 재생", () => enqueue(t, true));
   add("대기열 끝에 추가", () => enqueue(t, false));
   add(saved.has(t.file_key) ? "이 기기에서 저장 해제" : "이 기기에 저장 (오프라인용)", () => toggleSave(t));
@@ -852,16 +928,18 @@ async function menu(t, mode) {
 
 /* ---------- 플레이리스트 ---------- */
 async function loadPlaylists() {
-  plists = await sb("/rest/v1/playlists?select=id,name&order=created_at");
+  plists = await sb("/rest/v1/playlists?select=id,name,cover_track_id&order=created_at");
   allPl = await sb("/rest/v1/playlist_tracks?select=playlist_id,track_id,position&order=position&limit=1000");
   applyPl();
 }
 function repCover(pid) {
+  const p = plists.find((x) => x.id === pid);
+  if (p && p.cover_track_id && byId(p.cover_track_id) >= 0) return tracks[byId(p.cover_track_id)];
   return allPl.filter((r) => r.playlist_id === pid).map((r) => tracks[byId(r.track_id)]).find((t) => t && t.cover_path) || null;
 }
 function coverBox(el, t) {
   el.replaceChildren();
-  if (t) {
+  if (t && t.cover_path) {
     const im = document.createElement("img");
     im.src = coverUrl(t);
     im.alt = "";
@@ -971,20 +1049,38 @@ $("#plNew").onclick = async () => {
   await loadPlaylists();
   render();
 };
-$("#plRen").onclick = async () => {
+async function renamePl() {
   const p = plists.find((x) => x.id === plId);
   const name = p && prompt("새 이름", p.name);
   if (!name || !name.trim()) return;
   await sb("/rest/v1/playlists?id=eq." + plId, { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
   await loadPlaylists();
-};
-$("#plDel").onclick = async () => {
+}
+async function deletePl() {
   const p = plists.find((x) => x.id === plId);
   if (!p || !confirm("플레이리스트 '" + p.name + "'을(를) 삭제할까요? (곡 파일은 지워지지 않아요)")) return;
   await sb("/rest/v1/playlists?id=eq." + plId, { method: "DELETE" });
   plId = null;
   await loadPlaylists();
   render();
+}
+async function setPlCover(tid) {
+  await sb("/rest/v1/playlists?id=eq." + plId, { method: "PATCH", body: JSON.stringify({ cover_track_id: tid }) });
+  await loadPlaylists();
+  toast("대표 이미지를 바꿨어요");
+}
+async function choosePlCover() {
+  const v = plTracks();
+  if (!v.length) { toast("플레이리스트에 곡이 없어요"); return; }
+  const i = await gridPick("대표 이미지로 쓸 곡을 고르세요", [{ label: "자동 (첫 곡)", t: null }, ...v.map((t) => ({ label: t.title, t }))]);
+  if (i >= 0) await setPlCover(i === 0 ? null : v[i - 1].id);
+}
+$("#plMore").onclick = async () => {
+  const p = plists.find((x) => x.id === plId);
+  if (!p) return;
+  const acts = [choosePlCover, savePlaylist, renamePl, deletePl];
+  const i = await pick(p.name, ["대표 이미지 선택", "기기에 저장 (오프라인용)", "이름 변경", "플레이리스트 삭제"]);
+  if (i >= 0) acts[i]();
 };
 
 /* ---------- 자켓 이미지 (가운데를 정사각형으로 잘라 600x600) ---------- */
@@ -1028,6 +1124,10 @@ function syncFavBtn() {
     setIc(b, t && t.fav ? "heartF" : "heart");
     b.classList.toggle("act", !!(t && t.fav));
   }
+  const sv = !!(t && saved.has(t.file_key));
+  setIc($("#npDl"), sv ? "dlDone" : "dl");
+  $("#npDl").classList.toggle("act", sv);
+  $("#npDl").title = sv ? "오프라인 저장 해제" : "오프라인 저장";
 }
 async function toggleFav(t) {
   const v = !t.fav;
@@ -1201,6 +1301,27 @@ function renderEdit() {
       if (v !== (t.artist || null)) saveField(t, { artist: v });
     };
     box.append(ti, ar);
+    const vr = document.createElement("div");
+    vr.className = "volrow";
+    const vl = document.createElement("span");
+    vl.className = "mut sm";
+    const vs = document.createElement("input");
+    vs.type = "range"; vs.min = 50; vs.max = 150; vs.step = 5; vs.value = t.vol_pct || 100;
+    const upd = () => { vl.textContent = "기본 음량 " + vs.value + "%"; fill(vs); };
+    vs.oninput = () => {
+      upd();
+      t.vol_pct = Number(vs.value);
+      if (needGraph()) ensureGraph();
+      if (t.id === curId) applyTrackGain();
+    };
+    vs.onchange = () => saveField(t, { vol_pct: Number(vs.value) });
+    const rb = document.createElement("button");
+    rb.className = "sm";
+    rb.textContent = "100%로";
+    rb.onclick = () => { vs.value = 100; vs.oninput(); vs.onchange(); };
+    upd();
+    vr.append(vl, vs, rb);
+    box.append(vr);
     li.append(thumb(t, () => { coverTarget = t; $("#coverIn").click(); }), box, btn("trash", () => del(t), "삭제"));
     ul.append(li);
   });
@@ -1221,11 +1342,14 @@ document.querySelectorAll("#nav button").forEach((b) => (b.onclick = () => showT
 
 /* ---------- 재생바 + 재생 화면 공통: 재생/일시정지, 진행 막대, 볼륨 ---------- */
 const tfmt = (x) => (isFinite(x) && x > 0 ? Math.floor(x / 60) + ":" + String(Math.floor(x % 60)).padStart(2, "0") : "0:00");
-const fill = (el) => el.style.setProperty("--p", (el.value / el.max) * 100 + "%");
+const fill = (el) => el.style.setProperty("--p", ((el.value - el.min) / (el.max - el.min)) * 100 + "%");
 const setText = (sel, v) => document.querySelectorAll(sel).forEach((e) => (e.textContent = v));
 const seeks = [$("#seek"), $("#npSeek")], vols = [$("#vol"), $("#npVol")];
 let seeking = false;
-const syncPP = () => { for (const b of [$("#pp"), $("#npPP")]) setIc(b, audio.paused ? "play" : "pause"); };
+const syncPP = () => {
+  for (const b of [$("#pp"), $("#npPP")]) setIc(b, audio.paused ? "play" : "pause");
+  document.body.classList.toggle("paused", audio.paused);
+};
 const togglePlay = () => {
   if (!audio.src) { const v = libView(); if (v.length) { ctx = "lib"; play(byId(v[0].id)); } return; }
   audio.paused ? audio.play() : audio.pause();
@@ -1241,19 +1365,25 @@ for (const x of seeks) {
   x.oninput = () => { seeking = true; fill(x); if (audio.duration) setText(".tcur", tfmt((x.value / 1000) * audio.duration)); };
   x.onchange = () => { if (audio.duration) audio.currentTime = (x.value / 1000) * audio.duration; seeking = false; };
 }
-const vol0 = Number(localStorage.getItem("vol") ?? 100);
-audio.volume = vol0 / 100;
-vols.forEach((x) => { x.value = vol0; fill(x); });
-const muteUi = () => { for (const b of [$("#mute"), $("#npMute")]) setIc(b, audio.muted || !audio.volume ? "mute" : "vol"); };
+let actx = null, graph = null, volPct = Number(localStorage.getItem("vol") ?? 100), mutedFlag = false, fade = 1;
+function applyVolume() {
+  const v = (mutedFlag ? 0 : volPct / 100) * fade;
+  if (graph) { audio.volume = 1; audio.muted = false; graph.master.gain.value = v; }
+  else { audio.volume = Math.min(1, v); audio.muted = false; }
+}
+vols.forEach((x) => { x.value = volPct; fill(x); });
+const muteUi = () => { for (const b of [$("#mute"), $("#npMute")]) setIc(b, mutedFlag || !volPct ? "mute" : "vol"); };
+applyVolume();
 muteUi();
 vols.forEach((x) => (x.oninput = () => {
-  const n = Number(x.value);
-  audio.volume = n / 100; audio.muted = false;
-  vols.forEach((y) => { y.value = n; fill(y); });
+  volPct = Number(x.value);
+  mutedFlag = false;
+  vols.forEach((y) => { y.value = volPct; fill(y); });
+  applyVolume();
   muteUi();
-  localStorage.setItem("vol", n);
+  localStorage.setItem("vol", volPct);
 }));
-$("#mute").onclick = $("#npMute").onclick = () => { audio.muted = !audio.muted; muteUi(); };
+$("#mute").onclick = $("#npMute").onclick = () => { mutedFlag = !mutedFlag; applyVolume(); muteUi(); };
 
 /* ---------- 재생 화면 (재생바에서 위로 올라오는 전체 화면) ---------- */
 const npEl = $("#np");
@@ -1284,27 +1414,55 @@ function paintNP(t) {
   renderNPQ();
 }
 function renderNPQ() { fillQ($("#npQ")); fillQ($("#sideQ")); }
+function removeFromQueue(i) {
+  queue.splice(i, 1);
+  if (i < qpos) qpos--;
+  saveQueue();
+  refreshQueueUIs();
+  prefetch();
+}
 function fillQ(box) {
   box.replaceChildren();
-  queue.slice(qpos + 1, qpos + 101).forEach((id, k) => {
-    const t = tracks[byId(id)];
-    if (!t) return;
+  if (!queue.length) {
+    const e = document.createElement("div");
+    e.className = "mut sm";
+    e.textContent = "곡을 재생하면 재생 목록이 여기에 보여요.";
+    box.append(e);
+    return;
+  }
+  const lab = (txt) => { const d = document.createElement("div"); d.className = "qlab"; d.textContent = txt; return d; };
+  const from = Math.max(0, qpos - 30), to = Math.min(queue.length, qpos + 101);
+  const rest = queue.slice(qpos + 1).reduce((n, id) => n + ((tracks[byId(id)] || {}).duration_sec || 0), 0);
+  if (from > 0) box.append(lab("… 앞의 " + from + "곡"));
+  for (let i = from; i < to; i++) {
+    const t = tracks[byId(queue[i])];
+    if (!t) continue;
+    if (i === from && i < qpos) box.append(lab("지난 곡"));
+    if (i === qpos) box.append(lab("지금 재생 중"));
+    if (i === qpos + 1) box.append(lab("다음 곡 · " + (queue.length - qpos - 1) + "곡" + (rest ? " · 약 " + tfmt(rest) : "")));
     const d = document.createElement("div");
-    d.className = "nq";
+    d.className = "nq" + (i < qpos ? " past" : "") + (i === qpos ? " on" : "");
     const tx = document.createElement("div");
     tx.className = "tx";
-    const ti = document.createElement("span");
+    const ti = document.createElement("div");
     ti.className = "ti";
     ti.textContent = t.title;
-    const ar = document.createElement("span");
+    const ar = document.createElement("div");
     ar.className = "ar";
     ar.textContent = t.artist || "";
     tx.append(ti, ar);
-    d.append(thumb(t), tx);
-    d.onclick = () => { qpos += k + 1; play(byId(queue[qpos]), true); };
+    const du = document.createElement("span");
+    du.className = "dur";
+    du.textContent = fmt(t.duration_sec);
+    d.append(coverMark(t, i === qpos), tx, du);
+    if (i > qpos) d.append(btn("x", () => removeFromQueue(i), "재생 목록에서 빼기"));
+    d.onclick = () => { if (i !== qpos) { qpos = i; play(byId(queue[qpos]), true); } };
     box.append(d);
-  });
-  if (!box.children.length) { const e = document.createElement("div"); e.className = "mut sm"; e.textContent = "다음 곡이 없어요."; box.append(e); }
+  }
+  if (qpos >= queue.length - 1) box.append(lab("마지막 곡이에요"));
+  const cur = box.querySelector(".nq.on"), sc = box.closest(".np-q, #side");
+  if (cur && sc && sc.scrollHeight > sc.clientHeight)
+    sc.scrollTop += cur.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3;
 }
 function refreshQueueUIs() { if (qOpen()) renderQueue(); renderNPQ(); }
 $("#npClose").onclick = closeNP;
@@ -1329,6 +1487,197 @@ const drop = $("#drop");
 ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", async (e) => { for (const f of e.dataTransfer.files) await up(f); await load(); });
+
+/* ---------- 이퀄라이저 + 곡별 음량 (Web Audio) ---------- */
+const EQ_BANDS = [[60, "lowshelf", "60Hz"], [230, "peaking", "230Hz"], [910, "peaking", "910Hz"], [3600, "peaking", "3.6kHz"], [14000, "highshelf", "14kHz"]];
+const EQ_PRESETS = { "플랫": [0, 0, 0, 0, 0], "베이스 부스트": [6, 4, 0, -1, 0], "보컬 강조": [-2, 0, 3, 4, 1], "고음 강조": [-1, 0, 0, 3, 6], "라우드니스": [5, 2, -1, 2, 4], "어쿠스틱": [3, 2, 1, 2, 2] };
+let eq = { on: false, g: [0, 0, 0, 0, 0] };
+try { const sv = JSON.parse(localStorage.getItem("eq") || "null"); if (sv && sv.g && sv.g.length === 5) eq = sv; } catch {}
+const saveEq = () => { try { localStorage.setItem("eq", JSON.stringify(eq)); } catch {} };
+const needGraph = () => eq.on || tracks.some((t) => t.vol_pct && t.vol_pct !== 100);
+function ensureGraph() {
+  if (graph) return graph;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    actx = new AC();
+    const src = actx.createMediaElementSource(audio);
+    const filters = EQ_BANDS.map(([f, type]) => { const n = actx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = 1; return n; });
+    const trackGain = actx.createGain(), master = actx.createGain(), comp = actx.createDynamicsCompressor();
+    comp.threshold.value = -3; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.003; comp.release.value = 0.1;
+    let node = src;
+    for (const f of filters) { node.connect(f); node = f; }
+    node.connect(trackGain); trackGain.connect(comp); comp.connect(master); master.connect(actx.destination);
+    graph = { filters, trackGain, master };
+    applyEq(); applyVolume(); applyTrackGain();
+    if (actx.state === "suspended") actx.resume().catch(() => {});
+  } catch (e) { graph = null; }
+  return graph;
+}
+function applyEq() { if (graph) graph.filters.forEach((f, i) => (f.gain.value = eq.on ? eq.g[i] : 0)); }
+function applyTrackGain() {
+  if (!graph) return;
+  const t = tracks[byId(curId)];
+  graph.trackGain.gain.setTargetAtTime(((t && t.vol_pct) || 100) / 100, actx.currentTime, 0.03);
+}
+audio.addEventListener("play", () => { if (actx && actx.state === "suspended") actx.resume().catch(() => {}); });
+
+const eqDlg = $("#eqDlg");
+function eqUi() {
+  $("#eqOn").checked = eq.on;
+  $("#npEq").classList.toggle("act", eq.on);
+  document.querySelectorAll("#eqBands .band").forEach((b, i) => {
+    const x = b.querySelector("input");
+    x.value = eq.g[i];
+    fill(x);
+    b.querySelector(".db").textContent = (eq.g[i] > 0 ? "+" : "") + eq.g[i] + "dB";
+  });
+}
+const eqChange = () => { if (eq.on) ensureGraph(); applyEq(); eqUi(); saveEq(); };
+EQ_BANDS.forEach(([, , lab], i) => {
+  const b = document.createElement("div");
+  b.className = "band";
+  b.innerHTML = '<span class="db"></span><div class="sl"><input type="range" min="-12" max="12" step="1"></div><span class="mut sm">' + lab + "</span>";
+  b.querySelector("input").oninput = (e) => { eq.g[i] = Number(e.target.value); eq.on = true; eqChange(); };
+  $("#eqBands").append(b);
+});
+Object.keys(EQ_PRESETS).forEach((name) => {
+  const c = document.createElement("button");
+  c.className = "chip";
+  c.textContent = name;
+  c.onclick = () => { eq.g = [...EQ_PRESETS[name]]; eq.on = name !== "플랫"; eqChange(); };
+  $("#eqPresets").append(c);
+});
+$("#eqOn").onchange = () => { eq.on = $("#eqOn").checked; eqChange(); };
+$("#eqReset").onclick = () => { eq.g = [0, 0, 0, 0, 0]; eq.on = false; eqChange(); };
+$("#eqX").onclick = () => eqDlg.close();
+$("#npEq").onclick = () => { eqUi(); eqDlg.showModal(); };
+eqUi();
+
+/* ---------- 취침 타이머 ---------- */
+let sleepAt = 0, sleepEnd = false;
+function toast(m) {
+  $("#msg").textContent = m;
+  setTimeout(() => { if ($("#msg").textContent === m) $("#msg").textContent = ""; }, 2600);
+}
+function sleepUi() {
+  const left = sleepAt - Date.now();
+  $("#tBadge").textContent = sleepEnd ? "이 곡까지" : sleepAt ? tfmt(Math.max(0, left) / 1000) : "";
+  $("#npTimer").classList.toggle("act", !!(sleepAt || sleepEnd));
+}
+function sleepTick() {
+  if (sleepAt) {
+    const left = sleepAt - Date.now();
+    const f = left < 10000 ? Math.max(0, left / 10000) : 1;
+    if (f !== fade) { fade = f; applyVolume(); }
+    if (left <= 0) {
+      audio.pause();
+      sleepAt = 0; fade = 1; applyVolume();
+      toast("취침 타이머로 재생을 멈췄어요");
+    }
+  }
+  sleepUi();
+}
+setInterval(sleepTick, 1000);
+audio.addEventListener("timeupdate", sleepTick);
+$("#npTimer").onclick = async () => {
+  const opts = [["15분", 15], ["30분", 30], ["45분", 45], ["60분", 60], ["90분", 90], ["현재 곡이 끝나면", -1]];
+  if (sleepAt || sleepEnd) opts.push(["타이머 해제", 0]);
+  const i = await pick("취침 타이머", opts.map((o) => o[0]));
+  if (i < 0) return;
+  const v = opts[i][1];
+  fade = 1;
+  if (v > 0) { sleepAt = Date.now() + v * 60000; sleepEnd = false; toast(v + "분 뒤에 재생을 멈춰요"); }
+  else if (v === -1) { sleepAt = 0; sleepEnd = true; toast("이 곡이 끝나면 멈춰요"); }
+  else { sleepAt = 0; sleepEnd = false; }
+  applyVolume();
+  sleepUi();
+};
+
+/* ---------- 재생 화면: 현재 곡 플레이리스트 담기/빼기, 오프라인 저장 ---------- */
+async function addToPl(pid, tid) {
+  const last = await sb("/rest/v1/playlist_tracks?playlist_id=eq." + pid + "&select=position&order=position.desc&limit=1");
+  await sb("/rest/v1/playlist_tracks", {
+    method: "POST",
+    headers: { Prefer: "resolution=ignore-duplicates" },
+    body: JSON.stringify({ playlist_id: pid, track_id: tid, position: last.length ? last[0].position + 1 : 0 }),
+  });
+  await loadPlaylists();
+}
+async function removeFromPl(pid, tid) {
+  await sb("/rest/v1/playlist_tracks?playlist_id=eq." + pid + "&track_id=eq." + tid, { method: "DELETE" });
+  await loadPlaylists();
+}
+function plToggle(t) {
+  const d = $("#pdlg"), body = $("#pdBody");
+  const draw = () => {
+    body.replaceChildren();
+    const h = document.createElement("div");
+    h.style.fontWeight = "700";
+    h.textContent = "'" + t.title + "' 플레이리스트";
+    body.append(h);
+    plists.forEach((p) => {
+      const has = allPl.some((r) => r.playlist_id === p.id && r.track_id === t.id);
+      const b = document.createElement("button");
+      b.className = "mi";
+      b.textContent = (has ? "✓ " : "＋ ") + p.name + (has ? "  (눌러서 빼기)" : "");
+      b.onclick = async () => {
+        try { await (has ? removeFromPl(p.id, t.id) : addToPl(p.id, t.id)); draw(); }
+        catch (e) { alert("바꾸지 못했어요: " + e.message); }
+      };
+      body.append(b);
+    });
+    const nb = document.createElement("button");
+    nb.className = "mi";
+    nb.textContent = "＋ 새 플레이리스트에 담기";
+    nb.onclick = async () => {
+      const name = prompt("새 플레이리스트 이름");
+      if (!name || !name.trim()) return;
+      try {
+        const r = await sb("/rest/v1/playlists", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ name: name.trim() }) });
+        await addToPl(r[0].id, t.id);
+        draw();
+      } catch (e) { alert("만들지 못했어요: " + e.message); }
+    };
+    body.append(nb);
+  };
+  draw();
+  d.showModal();
+}
+$("#pdX").onclick = () => $("#pdlg").close();
+$("#npPl").onclick = () => { const t = tracks[byId(curId)]; if (t) plToggle(t); };
+$("#npDl").onclick = () => { const t = tracks[byId(curId)]; if (t) toggleSave(t); };
+
+/* 자켓 그리드에서 하나 고르기 */
+function gridPick(title, items) {
+  return new Promise((ok) => {
+    const d = $("#gdlg"), body = $("#gBody");
+    let sel = -1;
+    body.replaceChildren();
+    const h = document.createElement("div");
+    h.style.fontWeight = "700";
+    h.textContent = title;
+    const g = document.createElement("div");
+    g.className = "gp";
+    items.forEach((it, i) => {
+      const b = document.createElement("button");
+      b.className = "gi";
+      const cv = document.createElement("div");
+      cv.className = "pcov";
+      coverBox(cv, it.t);
+      const l = document.createElement("div");
+      l.className = "lb";
+      l.textContent = it.label;
+      b.append(cv, l);
+      b.onclick = () => { sel = i; d.close(); };
+      g.append(b);
+    });
+    body.append(h, g);
+    d.onclose = () => ok(sel);
+    d.showModal();
+  });
+}
+$("#gX").onclick = () => $("#gdlg").close();
 
 /* ---------- 시작 ---------- */
 function start() {
