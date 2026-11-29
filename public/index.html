@@ -266,6 +266,24 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
 .set .row small{display:block;color:var(--mut);margin-top:2px}
 .tabs button{font-size:11.5px}
 @media (min-width:900px){.tabs button{font-size:15px}}
+.np-tabs{display:flex;gap:4px;margin-bottom:10px}
+.np-tabs button{flex:1;padding:8px 4px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mut)}
+.np-tabs button.on{background:rgba(255,255,255,.14);color:var(--fg)}
+.memo{white-space:pre-wrap;line-height:1.75;font-size:15px;padding:6px 4px;overflow-wrap:anywhere}
+#memoEdit{width:100%;min-height:240px;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--fg);outline:0;resize:vertical;line-height:1.6;font:inherit}
+#memoEdit:focus{border-color:var(--acc)}
+.memo-btns{display:flex;gap:8px;margin-top:10px}
+.irow{display:flex;justify-content:space-between;gap:14px;padding:11px 4px;border-bottom:1px solid rgba(255,255,255,.07);font-size:14px}
+.irow .k{color:var(--mut);flex:none}
+.irow .v{text-align:right;overflow-wrap:anywhere}
+@media (min-width:900px){
+  .np-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,34vw);gap:40px;padding:0 28px 28px;overflow:hidden;align-items:stretch;justify-content:normal}
+  .np-main{width:100%;max-width:none;justify-content:center}
+  .np-art{width:min(100%,calc(100vh - 400px),640px)}
+  .np-main > .np-meta,.np-main > .np-seek,.np-main > .np-ctl,.np-main > .np-ctl2{width:min(100%,560px)}
+  .np-q{display:flex;flex-direction:column;width:auto;max-width:none;max-height:none;margin:0;overflow:hidden;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:12px;min-height:0}
+  .np-pane{flex:1;min-height:0;overflow-y:auto}
+}
 </style>
 </head>
 <body>
@@ -439,7 +457,24 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
           </div>
         </div>
       </div>
-      <div class="np-q"><h3>재생 목록</h3><div id="npQ"></div></div>
+      <div class="np-q">
+        <div class="np-tabs">
+          <button class="on" data-pt="q">재생 목록</button>
+          <button data-pt="m">가사/메모</button>
+          <button data-pt="i">곡 정보</button>
+        </div>
+        <div class="np-pane" id="paneQ"><div id="npQ"></div></div>
+        <div class="np-pane hide" id="paneM">
+          <div id="memoView" class="memo"></div>
+          <textarea id="memoEdit" class="hide" placeholder="가사나 메모를 적어 두세요"></textarea>
+          <div class="memo-btns">
+            <button class="ghost" id="memoBtn">편집</button>
+            <button class="pri hide" id="memoSave">저장</button>
+            <button class="ghost hide" id="memoCancel">취소</button>
+          </div>
+        </div>
+        <div class="np-pane hide" id="paneI"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -550,7 +585,7 @@ const fmt = (s) => (s ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).pa
 
 async function load() {
   try {
-    tracks = await sb("/rest/v1/tracks?select=id,title,artist,duration_sec,file_key,file_size,cover_path,fav,vol_pct&order=created_at.desc&limit=1000");
+    tracks = await sb("/rest/v1/tracks?select=id,title,artist,duration_sec,file_key,file_size,cover_path,fav,vol_pct,memo,created_at&order=created_at.desc&limit=1000");
     await loadPlaylists();
     cacheNow();
     const used = await sb("/rest/v1/rpc/used_bytes", { method: "POST", body: "{}" });
@@ -562,7 +597,7 @@ async function load() {
     applyPl();
     $("#usage").textContent = "오프라인 — 저장한 곡(⬇)만 재생돼요";
   }
-  if (curId && view().some((t) => t.id === curId)) buildQueue(curId);
+  pruneQueue();
   render();
   if (tab === "edit") renderEdit();
 }
@@ -713,9 +748,11 @@ async function urlFor(key) {
   return d.url;
 }
 const byId = (id) => tracks.findIndex((t) => t.id === id);
+let qsrc = []; // 이 재생 목록의 원래 순서(라이브러리/플레이리스트 순서). 셔플을 끄면 다음 곡을 이 순서로 되돌림
 function buildQueue(startId) {
   let ids = view().map((t) => t.id);
   if (!ids.includes(startId)) ids = tracks.map((t) => t.id);
+  qsrc = [...ids];
   if (shuffle) {
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -726,6 +763,31 @@ function buildQueue(startId) {
   }
   queue = ids;
   qpos = Math.max(0, ids.indexOf(startId));
+}
+// 지난 곡과 지금 곡은 그대로 두고, 그 뒤의 다음 곡들만 섞거나 원래 순서로 되돌림
+function reorderUpcoming() {
+  if (!queue.length) return;
+  const head = queue.slice(0, qpos + 1), tail = queue.slice(qpos + 1);
+  if (shuffle) {
+    for (let i = tail.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [tail[i], tail[j]] = [tail[j], tail[i]];
+    }
+  } else {
+    const idx = new Map(qsrc.map((id, k) => [id, k]));
+    tail.sort((x, y) => (idx.has(x) ? idx.get(x) : 1e9) - (idx.has(y) ? idx.get(y) : 1e9));
+  }
+  queue = head.concat(tail);
+}
+// 곡 목록이 다시 불러와져도 재생 목록 순서는 유지하고, 없어진 곡만 뺌
+function pruneQueue() {
+  if (!queue.length) return;
+  const keep = queue.filter((id) => byId(id) >= 0);
+  if (keep.length === queue.length) return;
+  queue = keep;
+  qsrc = qsrc.filter((id) => byId(id) >= 0);
+  qpos = Math.max(0, keep.indexOf(curId));
+  saveQueue();
 }
 let pre = null; // 미리 준비해 둔 다음 곡 {id, url, blob}
 async function resolveSrc(t) {
@@ -814,7 +876,12 @@ function step(d, auto) {
 }
 $("#prev").onclick = $("#npPrev").onclick = () => step(-1);
 $("#next").onclick = $("#npNext").onclick = () => step(1);
-function toggleShuffle() { shuffle = !shuffle; ctlUi(); if (curId) { buildQueue(curId); saveQueue(); } refreshQueueUIs(); }
+function toggleShuffle() {
+  shuffle = !shuffle;
+  ctlUi();
+  if (curId && queue.length) { reorderUpcoming(); saveQueue(); prefetch(); }
+  refreshQueueUIs();
+}
 function cycleRepeat() { rep = (rep + 1) % 3; audio.loop = rep === 2; ctlUi(); }
 $("#shuf").onclick = $("#npShuf").onclick = toggleShuffle;
 $("#rep").onclick = $("#npRep").onclick = cycleRepeat;
@@ -1252,6 +1319,7 @@ function syncFavBtn() {
   setIc($("#npDl"), sv ? "dlDone" : "dl");
   $("#npDl").classList.toggle("act", sv);
   $("#npDl").title = sv ? "오프라인 저장 해제" : "오프라인 저장";
+  paintInfo(t);
 }
 async function toggleFav(t) {
   const v = !t.fav;
@@ -1264,7 +1332,7 @@ async function toggleFav(t) {
 }
 $("#favBtn").onclick = $("#npFav").onclick = () => { const t = tracks[byId(curId)]; if (t) toggleFav(t); };
 
-function saveQueue() { try { localStorage.setItem("rq", JSON.stringify({ queue, qpos })); } catch {} }
+function saveQueue() { try { localStorage.setItem("rq", JSON.stringify({ queue, qpos, src: qsrc })); } catch {} }
 function enqueue(t, next) {
   if (curId == null || !queue.length) { play(byId(t.id)); return; }
   if (t.id === curId) return;
@@ -1369,7 +1437,11 @@ async function restore() {
   await refreshSaved();
   curId = r.curId;
   const ids = rq && rq.queue ? rq.queue.filter((id) => byId(id) >= 0) : [];
-  if (ids.includes(curId)) { queue = ids; qpos = ids.indexOf(curId); } else buildQueue(curId);
+  if (ids.includes(curId)) {
+    queue = ids;
+    qpos = ids.indexOf(curId);
+    qsrc = rq && rq.src ? rq.src.filter((id) => byId(id) >= 0) : [...ids];
+  } else buildQueue(curId);
   const t = tracks[i];
   try {
     const src = await resolveSrc(t);
@@ -1525,6 +1597,65 @@ function closeNP() {
   document.body.style.overflow = "";
 }
 function userPlay(i) { play(i); if (autoOpen()) openNP(); }
+function npTab(k) {
+  document.querySelectorAll(".np-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.pt === k));
+  for (const x of ["Q", "M", "I"]) $("#pane" + x).classList.toggle("hide", x.toLowerCase() !== k);
+}
+document.querySelectorAll(".np-tabs button").forEach((b) => (b.onclick = () => npTab(b.dataset.pt)));
+function memoMode(edit) {
+  $("#memoView").classList.toggle("hide", edit);
+  $("#memoEdit").classList.toggle("hide", !edit);
+  $("#memoBtn").classList.toggle("hide", edit);
+  $("#memoSave").classList.toggle("hide", !edit);
+  $("#memoCancel").classList.toggle("hide", !edit);
+  if (edit) {
+    const t = tracks[byId(curId)];
+    $("#memoEdit").value = (t && t.memo) || "";
+    $("#memoEdit").focus();
+  }
+}
+function paintMemo(t) {
+  const m = (t && t.memo) || "";
+  $("#memoView").textContent = m || "아직 가사/메모가 없어요. '편집'을 눌러 적어 보세요.";
+  $("#memoView").classList.toggle("mut", !m);
+  memoMode(false);
+}
+$("#memoBtn").onclick = () => memoMode(true);
+$("#memoCancel").onclick = () => memoMode(false);
+$("#memoSave").onclick = async () => {
+  const t = tracks[byId(curId)];
+  if (!t) return;
+  await saveField(t, { memo: $("#memoEdit").value });
+  paintMemo(t);
+};
+function paintInfo(t) {
+  const box = $("#paneI");
+  box.replaceChildren();
+  if (!t) { box.textContent = "재생 중인 곡이 없어요."; return; }
+  const inPl = allPl.filter((r) => r.track_id === t.id).map((r) => (plists.find((p) => p.id === r.playlist_id) || {}).name).filter(Boolean);
+  [
+    ["제목", t.title],
+    ["아티스트", t.artist || "-"],
+    ["재생시간", tfmt(t.duration_sec)],
+    ["형식 · 크기", (t.file_key.endsWith(".wav") ? "WAV" : "MP3") + " · " + ((t.file_size || 0) / 1048576).toFixed(1) + "MB"],
+    ["기본 음량", (t.vol_pct || 100) + "%"],
+    ["오프라인 저장", saved.has(t.file_key) ? "저장됨 (이 기기)" : "저장 안 됨"],
+    ["즐겨찾기", t.fav ? "예" : "아니오"],
+    ["플레이리스트", inPl.length ? inPl.join(", ") : "없음"],
+    ["추가한 날", t.created_at ? new Date(t.created_at).toLocaleDateString("ko-KR") : "-"],
+  ].forEach(([k, v]) => {
+    const d = document.createElement("div");
+    d.className = "irow";
+    const a = document.createElement("span");
+    a.className = "k";
+    a.textContent = k;
+    const b = document.createElement("span");
+    b.className = "v";
+    b.textContent = v;
+    d.append(a, b);
+    box.append(d);
+  });
+}
 function paintNP(t) {
   const cu = coverUrl(t);
   $("#npArt").style.backgroundImage = cu ? 'url("' + cu + '")' : "";
@@ -1537,6 +1668,8 @@ function paintNP(t) {
   $("#sideTitle").textContent = t.title;
   $("#sideArtist").textContent = t.artist || "";
   renderNPQ();
+  paintMemo(t);
+  paintInfo(t);
 }
 function renderNPQ() { fillQ($("#npQ")); fillQ($("#sideQ")); }
 function removeFromQueue(i) {
@@ -1654,7 +1787,7 @@ function fillQ(box) {
     box.append(d);
   }
   if (qpos >= queue.length - 1) box.append(lab("마지막 곡이에요"));
-  const cur = box.querySelector(".nq.on"), sc = box.closest(".np-q, #side");
+  const cur = box.querySelector(".nq.on"), sc = box.closest(".np-pane, #side");
   if (cur && sc && sc.scrollHeight > sc.clientHeight)
     sc.scrollTop += cur.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3;
 }
