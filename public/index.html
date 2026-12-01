@@ -298,6 +298,7 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
 @media (min-width:900px){.tx2 .ti{-webkit-line-clamp:1}}
 .pcov{position:relative}
 .pbadge{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.62);backdrop-filter:blur(6px);color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:10px}
+.dbg{max-height:240px;overflow:auto;font-size:12px;line-height:1.55;background:rgba(0,0,0,.35);border-radius:10px;padding:10px;white-space:pre-wrap;word-break:break-all;margin:8px 0}
 </style>
 </head>
 <body>
@@ -400,11 +401,18 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
         <div class="row"><span>곡을 선택하면 재생 화면 자동으로 열기<small>이 기기에만 적용돼요</small></span><label class="switch"><input type="checkbox" id="setAuto"><span class="trk"></span></label></div>
         <div class="row"><span>이퀄라이저<small>10밴드, 내 프리셋 저장</small></span><button class="ghost" id="setEq">열기</button></div>
         <div class="row"><span>다음 곡 미리 받아 두기<small>재생 중에 다음 곡을 미리 내려받아서, 곡이 넘어갈 때 기다림 없이 바로 이어져요. 데이터가 걱정되면 꺼 주세요 (건너뛴 곡은 받은 만큼 낭비돼요)</small></span><label class="switch"><input type="checkbox" id="setPre"><span class="trk"></span></label></div>
+        <div class="row"><span>이퀄라이저·음량 보정 엔진 (Web Audio)<small>폰에서는 알림창의 재생 컨트롤이 안 뜨거나 원격 조작이 안 될 수 있어서 기본으로 꺼져 있어요. 컴퓨터에서는 기본으로 켜져 있어요</small></span><label class="switch"><input type="checkbox" id="setWa"><span class="trk"></span></label></div>
       </div>
       <div class="card">
         <h3>오프라인 저장</h3>
         <div class="row"><span id="offInfo">-</span><button class="ghost" id="offClear">모두 삭제</button></div>
         <div class="row"><span>저장 진행 알림<small id="notifNote">폰에서는 알림으로, 컴퓨터에서는 화면 오른쪽 아래 팝업으로 보여요</small></span><label class="switch"><input type="checkbox" id="setNotif"><span class="trk"></span></label></div>
+      </div>
+      <div class="card">
+        <h3>재생 진단</h3>
+        <p class="mut sm" style="margin:4px 0">곡이 넘어갈 때 알림이 사라지거나 원격으로 재생이 안 되면, 그 직후에 앱을 열어 이 기록을 복사해서 알려 주세요. (최근 80개가 이 기기에 저장돼요)</p>
+        <pre id="dbgView" class="dbg"></pre>
+        <div class="memo-btns"><button class="ghost" id="dbgCopy">복사</button><button class="ghost" id="dbgClear">지우기</button></div>
       </div>
       <div class="card">
         <h3>앱</h3>
@@ -523,6 +531,14 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
 
 <script>
 const $ = (s) => document.querySelector(s);
+/* 재생 진단 기록: 폰에서 곡이 넘어갈 때·원격 조작 때 무슨 일이 있었는지 설정 탭에서 볼 수 있음 */
+const dbgLog = (() => { try { return JSON.parse(localStorage.getItem("dbg") || "[]"); } catch { return []; } })();
+function dbg(msg) {
+  dbgLog.push(new Date().toLocaleTimeString("ko-KR", { hour12: false }) + " " + msg);
+  if (dbgLog.length > 80) dbgLog.shift();
+  try { localStorage.setItem("dbg", JSON.stringify(dbgLog)); } catch {}
+}
+let wantPlay = false, retry = 0; // wantPlay: 사용자가 듣고 싶어 하는 상태(일시정지하면 false)
 const I = (p, f) => '<svg viewBox="0 0 24 24"' + (f ? ' class="f"' : "") + ">" + p + "</svg>";
 const RP = '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>';
 const HP = '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>';
@@ -773,7 +789,7 @@ async function del(t) {
     $("#pcov").classList.add("hide");
     closeNP();
     audio.pause(); audio.removeAttribute("src"); audio.load();
-    curId = null; queue = [];
+    curId = null; queue = []; wantPlay = false;
     $("#now").textContent = "재생 중인 곡이 없어요";
   }
   await load();
@@ -896,7 +912,13 @@ function announce(t) {
   setText(".tcur", "0:00");
   for (const x of seeks) { x.value = 0; fill(x); }
   paintNP(t);
-  if (!("mediaSession" in navigator)) return;
+  metaFor = t.id;
+  setTimeout(() => { if (metaFor === curId) { const x = tracks[byId(curId)]; if (x) setMeta(x); } }, 2500); // 'playing'이 늦어도 정보는 갱신
+}
+let metaFor = null, metaDone = null;
+function setMeta(t) {
+  if (!("mediaSession" in navigator) || metaDone === t.id) return;
+  metaDone = t.id;
   const cu = coverUrl(t);
   navigator.mediaSession.metadata = new MediaMetadata({
     title: t.title, artist: t.artist || "",
@@ -911,17 +933,19 @@ function syncPos() {
       navigator.mediaSession.setPositionState({ duration: audio.duration, position: audio.currentTime, playbackRate: audio.playbackRate });
   } catch {}
 }
-async function play(i, keep) {
+async function play(i, keep, resumeAt) {
   const t = tracks[i];
   if (!t) return;
   curId = t.id;
   if (!keep) buildQueue(t.id);
-  pendingSeek = 0;
+  pendingSeek = resumeAt || 0;
   const my = ++playSeq;
   if (preCtl) { preCtl.abort(); preCtl = null; }
   $("#now").textContent = t.title + (t.artist ? " — " + t.artist : "");
   if (needGraph()) ensureGraph();
   applyTrackGain();
+  wantPlay = true;
+  dbg("재생 시작: " + t.title + (resumeAt ? " (이어서)" : ""));
   try {
     const r = await resolveSrc(t);
     if (my !== playSeq) { if (r.blob) URL.revokeObjectURL(r.url); return; } // 더 새로운 요청이 있음
@@ -929,12 +953,14 @@ async function play(i, keep) {
     curBlob = r.blob ? r.url : null;
     audio.src = r.url;
     if (prev) URL.revokeObjectURL(prev);
+    dbg(r.blob ? "기기에 받아 둔 파일로 재생" : "서버에서 스트리밍");
     const started = audio.play(); // 소리 시작을 먼저 요청하고,
     announce(t);                  // 화면(재생 화면, 잠금 화면 정보) 갱신은 그 직후에
     saveQueue();
     await started;
   } catch (e) {
     if (my !== playSeq || e.name === "AbortError") return; // 다른 곡 요청에 밀려난 것일 뿐 진짜 실패가 아님
+    dbg("play() 실패 " + e.name + ": " + e.message);
     $("#now").textContent = "재생 실패: " + e.message;
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
     return;
@@ -972,19 +998,38 @@ audio.onended = () => {
   step(1, true); // 연속 재생
 };
 audio.addEventListener("play", () => { if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; });
+audio.addEventListener("playing", () => {
+  retry = 0;
+  dbg("재생 중 (playing)");
+  const t = tracks[byId(curId)];
+  if (t) setMeta(t);
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+});
 audio.addEventListener("pause", () => { if ("mediaSession" in navigator && !audio.ended) navigator.mediaSession.playbackState = "paused"; });
 audio.addEventListener("loadedmetadata", () => {
   if (pendingSeek) { audio.currentTime = pendingSeek; pendingSeek = 0; }
   syncPos();
 });
 audio.addEventListener("seeked", syncPos);
+// 원격(알림창, 잠금화면, 이어폰, 워치)에서 재생을 눌렀을 때: 오디오가 끝났거나 오류 상태면 현재 곡을 그 위치부터 다시 불러옴
+function remotePlay() {
+  wantPlay = true;
+  dbg("원격 재생 요청");
+  if (curId && (!audio.src || audio.error || audio.ended)) { play(byId(curId), true, audio.ended ? 0 : audio.currentTime); return; }
+  audio.play().catch((e) => { dbg("원격 재생 실패 " + e.name); if (curId) play(byId(curId), true, audio.currentTime); });
+}
+function remotePause() { wantPlay = false; dbg("원격 일시정지 요청"); audio.pause(); }
 if ("mediaSession" in navigator) {
   const m = navigator.mediaSession;
-  m.setActionHandler("play", () => audio.play());
-  m.setActionHandler("pause", () => audio.pause());
-  m.setActionHandler("previoustrack", () => step(-1));
-  m.setActionHandler("nexttrack", () => step(1));
-  m.setActionHandler("seekto", (e) => { if (e.seekTime != null) audio.currentTime = e.seekTime; });
+  const set = (name, fn) => { try { m.setActionHandler(name, fn); } catch {} };
+  set("play", remotePlay);
+  set("pause", remotePause);
+  set("stop", remotePause);
+  set("previoustrack", () => step(-1));
+  set("nexttrack", () => step(1));
+  set("seekto", (e) => { if (e.seekTime != null) audio.currentTime = e.seekTime; });
+  set("seekbackward", (e) => { audio.currentTime = Math.max(0, audio.currentTime - (e.seekOffset || 10)); });
+  set("seekforward", (e) => { audio.currentTime = Math.min(audio.duration || 1e9, audio.currentTime + (e.seekOffset || 10)); });
 }
 
 /* ---------- 업로드 ---------- */
@@ -1674,7 +1719,7 @@ const syncPP = () => {
 };
 const togglePlay = () => {
   if (!audio.src) { const v = libView(); if (v.length) { ctx = "lib"; play(byId(v[0].id)); } return; }
-  audio.paused ? audio.play() : audio.pause();
+  if (audio.paused) { wantPlay = true; audio.play(); } else { wantPlay = false; audio.pause(); }
 };
 $("#pp").onclick = $("#npPP").onclick = togglePlay;
 ["play", "pause", "ended"].forEach((ev) => audio.addEventListener(ev, syncPP));
@@ -1691,7 +1736,10 @@ let actx = null, graph = null, volPct = Number(localStorage.getItem("vol") ?? 10
 function applyVolume() {
   const v = (mutedFlag ? 0 : volPct / 100) * fade;
   if (graph) { audio.volume = 1; audio.muted = false; graph.master.gain.value = v; }
-  else { audio.volume = Math.min(1, v); audio.muted = false; }
+  else {
+    const t = tracks[byId(curId)], tg = Math.min(1, ((t && t.vol_pct) || 100) / 100); // 엔진이 꺼져 있어도 100% 미만 보정은 적용
+    audio.volume = Math.min(1, v * tg); audio.muted = false;
+  }
 }
 vols.forEach((x) => { x.value = volPct; fill(x); });
 const muteUi = () => { for (const b of [$("#mute"), $("#npMute")]) setIc(b, mutedFlag || !volPct ? "mute" : "vol"); };
@@ -1930,6 +1978,9 @@ function renderSettings() {
   $("#setAuto").checked = autoOpen();
   $("#setNotif").checked = notifOn();
   $("#setPre").checked = preOn();
+  $("#setWa").checked = waOn();
+  $("#dbgView").textContent = dbgLog.join("\n") || "(아직 기록이 없어요)";
+  $("#dbgView").scrollTop = $("#dbgView").scrollHeight;
   const keys = [...saved];
   const bytes = keys.reduce((n, k) => n + ((tracks.find((x) => x.file_key === k) || {}).file_size || 0), 0);
   $("#offInfo").textContent = "이 기기에 저장된 곡: " + keys.length + "곡 · 약 " + Math.round(bytes / 1048576) + "MB";
@@ -1967,6 +2018,15 @@ $("#setRefresh").onclick = async () => {
 };
 $("#setLogout").onclick = logout;
 $("#setPre").onchange = () => localStorage.setItem("preload", $("#setPre").checked ? "1" : "0");
+$("#setWa").onchange = () => {
+  localStorage.setItem("wa", $("#setWa").checked ? "1" : "0");
+  if (confirm("적용하려면 앱을 다시 불러와야 해요. 지금 새로고침할까요?")) location.reload();
+};
+$("#dbgCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(dbgLog.join("\n")); toast("기록을 복사했어요"); }
+  catch { toast("복사하지 못했어요. 기록을 길게 눌러 직접 복사해 주세요"); }
+};
+$("#dbgClear").onclick = () => { dbgLog.length = 0; localStorage.removeItem("dbg"); renderSettings(); };
 let ty = null;
 npEl.addEventListener("touchstart", (e) => { ty = e.target.closest(".np-q, input") ? null : e.touches[0].clientY; }, { passive: true });
 npEl.addEventListener("touchend", (e) => { if (ty != null && e.changedTouches[0].clientY - ty > 90) closeNP(); ty = null; }, { passive: true });
@@ -2018,9 +2078,12 @@ async function loadSettings() {
     }
   } catch {}
 }
-const needGraph = () => eq.on || tracks.some((t) => t.vol_pct && t.vol_pct !== 100);
+// 폰에서는 기본으로 꺼 둠: Web Audio를 거치면 알림창 미디어 컨트롤이 안 뜨거나 원격 조작이 안 먹힐 수 있음
+const waOn = () => { const v = localStorage.getItem("wa"); return v === null ? !matchMedia("(pointer:coarse)").matches : v === "1"; };
+const needGraph = () => waOn() && (eq.on || tracks.some((t) => t.vol_pct && t.vol_pct !== 100));
 function ensureGraph() {
   if (graph) return graph;
+  if (!waOn()) return null;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
   try {
@@ -2033,6 +2096,7 @@ function ensureGraph() {
     for (const f of filters) { node.connect(f); node = f; }
     node.connect(trackGain); trackGain.connect(comp); comp.connect(master); master.connect(actx.destination);
     graph = { filters, trackGain, master };
+    dbg("Web Audio 켜짐");
     applyEq(); applyVolume(); applyTrackGain();
     if (actx.state === "suspended") actx.resume().catch(() => {});
   } catch (e) { graph = null; }
@@ -2040,7 +2104,7 @@ function ensureGraph() {
 }
 function applyEq() { if (graph) graph.filters.forEach((f, i) => (f.gain.value = eq.on ? eq.g[i] : 0)); }
 function applyTrackGain() {
-  if (!graph) return;
+  if (!graph) { applyVolume(); return; }
   const t = tracks[byId(curId)];
   graph.trackGain.gain.setTargetAtTime(((t && t.vol_pct) || 100) / 100, actx.currentTime, 0.03);
 }
@@ -2050,6 +2114,7 @@ const eqDlg = $("#eqDlg");
 function eqUi() {
   $("#eqOn").checked = eq.on;
   $("#eqOnLb").textContent = eq.on ? "켜짐" : "꺼짐";
+  $("#eqNote").textContent = waOn() ? "단위: Hz · 슬라이더를 움직이면 자동으로 켜져요." : "⚠ 이퀄라이저·음량 보정 엔진이 꺼져 있어요. 설정에서 켜고 앱을 새로고침하면 적용돼요.";
   $("#npEq").classList.toggle("act", eq.on);
   document.querySelectorAll("#eqBands .band").forEach((b, i) => {
     const x = b.querySelector("input");
@@ -2239,6 +2304,19 @@ function gridPick(title, items) {
   });
 }
 $("#gX").onclick = () => $("#gdlg").close();
+
+/* ---------- 재생 안정성: 오류 재시도, 이벤트 기록 ---------- */
+audio.addEventListener("error", () => {
+  dbg("오디오 오류 code=" + (audio.error ? audio.error.code : "?") + (audio.error && audio.error.message ? " " + audio.error.message : ""));
+  if (wantPlay && curId && retry < 3) {
+    retry++;
+    dbg("다시 시도 " + retry + "/3");
+    const at = audio.currentTime;
+    setTimeout(() => { if (wantPlay && curId) play(byId(curId), true, at); }, 1500 * retry);
+  }
+});
+["pause", "waiting", "stalled", "ended", "emptied"].forEach((ev) => audio.addEventListener(ev, () => dbg(ev + " " + audio.currentTime.toFixed(0) + "s")));
+document.addEventListener("visibilitychange", () => dbg(document.hidden ? "화면 숨김" : "화면 켜짐"));
 
 /* ---------- 시작 ---------- */
 function start() {
