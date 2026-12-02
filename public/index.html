@@ -933,6 +933,12 @@ function syncPos() {
       navigator.mediaSession.setPositionState({ duration: audio.duration, position: audio.currentTime, playbackRate: audio.playbackRate });
   } catch {}
 }
+function quickSrc(t) {
+  if (pre && pre.id === t.id) { const p = pre; pre = null; return p; }
+  const c = cache[t.file_key];
+  if (!saved.has(t.file_key) && c && c.exp > Date.now()) return { id: t.id, url: c.url, blob: false };
+  return null;
+}
 async function play(i, keep, resumeAt) {
   const t = tracks[i];
   if (!t) return;
@@ -947,13 +953,14 @@ async function play(i, keep, resumeAt) {
   wantPlay = true;
   dbg("재생 시작: " + t.title + (resumeAt ? " (이어서)" : ""));
   try {
-    const r = await resolveSrc(t);
+    const r = quickSrc(t) || await resolveSrc(t);
     if (my !== playSeq) { if (r.blob) URL.revokeObjectURL(r.url); return; } // 더 새로운 요청이 있음
     const prev = curBlob;
     curBlob = r.blob ? r.url : null;
     audio.src = r.url;
     if (prev) URL.revokeObjectURL(prev);
     dbg(r.blob ? "기기에 받아 둔 파일로 재생" : "서버에서 스트리밍");
+    metaDone = null; setMeta(t);
     const started = audio.play(); // 소리 시작을 먼저 요청하고,
     announce(t);                  // 화면(재생 화면, 잠금 화면 정보) 갱신은 그 직후에
     saveQueue();
@@ -1012,13 +1019,27 @@ audio.addEventListener("loadedmetadata", () => {
 });
 audio.addEventListener("seeked", syncPos);
 // 원격(알림창, 잠금화면, 이어폰, 워치)에서 재생을 눌렀을 때: 오디오가 끝났거나 오류 상태면 현재 곡을 그 위치부터 다시 불러옴
+let pausedAt = 0;
+audio.addEventListener("pause", () => { if (!audio.ended) pausedAt = Date.now(); });
 function remotePlay() {
   wantPlay = true;
   dbg("원격 재생 요청");
-  if (curId && (!audio.src || audio.error || audio.ended)) { play(byId(curId), true, audio.ended ? 0 : audio.currentTime); return; }
-  audio.play().catch((e) => { dbg("원격 재생 실패 " + e.name); if (curId) play(byId(curId), true, audio.currentTime); });
+  if (!curId) return;
+  // 오래 멈췄거나 연결 상태가 불확실하면 현재 곡을 그 위치부터 다시 불러옴
+  const stale = !audio.src || audio.error || audio.ended || audio.readyState < 3 || Date.now() - pausedAt > 20000;
+  if (stale) { play(byId(curId), true, audio.ended ? 0 : audio.currentTime); return; }
+  const at = audio.currentTime;
+  audio.play().catch((e) => { dbg("원격 재생 실패 " + e.name); play(byId(curId), true, audio.currentTime); });
+  // 3초 안에 실제로 소리가 안 나면 다시 불러옴
+  setTimeout(() => {
+    if (wantPlay && curId && (audio.paused || audio.currentTime === at)) { dbg("원격 재생 무반응 → 다시 불러옴"); play(byId(curId), true, audio.currentTime); }
+  }, 3000);
 }
 function remotePause() { wantPlay = false; dbg("원격 일시정지 요청"); audio.pause(); }
+
+// 웹 락을 잡고 있으면 크롬이 백그라운드 페이지를 얼리지 않아 알림·원격 조작이 유지됨
+try { if (navigator.locks) navigator.locks.request("musecoll-alive", () => new Promise(() => {})).catch(() => {}); } catch {}
+
 if ("mediaSession" in navigator) {
   const m = navigator.mediaSession;
   const set = (name, fn) => { try { m.setActionHandler(name, fn); } catch {} };
@@ -1031,7 +1052,6 @@ if ("mediaSession" in navigator) {
   set("seekbackward", (e) => { audio.currentTime = Math.max(0, audio.currentTime - (e.seekOffset || 10)); });
   set("seekforward", (e) => { audio.currentTime = Math.min(audio.duration || 1e9, audio.currentTime + (e.seekOffset || 10)); });
 }
-
 /* ---------- 업로드 ---------- */
 const getDuration = (f) => new Promise((ok) => {
   const a = new Audio(), u = URL.createObjectURL(f);
