@@ -367,7 +367,7 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
         <label class="pri">파일 선택<input id="file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" multiple hidden></label>
         <div class="opt mut">
           <label class="switch"><input type="checkbox" id="conv" checked><span class="trk"></span><span>wav는 mp3로 변환해서 올리기 (용량 절약)</span></label>
-          <select id="kbps"><option value="192" selected>192kbps</option><option value="256">256kbps</option><option value="320">320kbps</option></select>
+          <select id="kbps"><option value="128">128kbps (용량 작게)</option><option value="192" selected>192kbps</option><option value="256">256kbps</option><option value="320">320kbps</option></select>
         </div>
         <div class="st" id="st"></div>
       </div>
@@ -920,7 +920,7 @@ async function prefetch() {
 }
 // 지금 곡이 몇 초 이어지면, 다음 곡 파일을 통째로 받아 둠 → 곡이 넘어갈 때 기다림 없이 바로 이어짐
 function warmNext(t, url) {
-  if (!preOn() || (navigator.connection && navigator.connection.saveData)) return;
+  if (!preOn() || (navigator.connection && (navigator.connection.saveData || navigator.connection.type === "cellular"))) return;
   const ctl = (preCtl = new AbortController());
   setTimeout(async () => {
     if (ctl.signal.aborted || audio.paused) return;
@@ -1053,7 +1053,7 @@ function remotePlay() {
   dbg("원격 재생 요청");
   if (!curId) return;
   // 오래 멈췄거나 연결 상태가 불확실하면 현재 곡을 그 위치부터 다시 불러옴
-  const stale = !audio.src || audio.error || audio.ended || audio.readyState < 3 || Date.now() - pausedAt > 20000;
+  const stale = !audio.src || audio.error || audio.ended || audio.readyState < 3 || Date.now() - pausedAt > 900000;
   if (stale) { play(byId(curId), true, audio.ended ? 0 : audio.currentTime); return; }
   const at = audio.currentTime;
   audio.play().catch((e) => { dbg("원격 재생 실패 " + e.name); play(byId(curId), true, audio.currentTime); });
@@ -1510,7 +1510,7 @@ $("#coverIn").onchange = async (e) => {
     const path = t.id + "-" + Date.now() + ".jpg";
     const tk = await token();
     const h = { apikey: CFG.key, Authorization: "Bearer " + tk };
-    const r = await fetch(CFG.url + "/storage/v1/object/covers/" + path, { method: "POST", headers: { ...h, "Content-Type": "image/jpeg" }, body: blob });
+    const r = await fetch(CFG.url + "/storage/v1/object/covers/" + path, { method: "POST", headers: { ...h, "Content-Type": "image/jpeg", "cache-control": "max-age=31536000" }, body: blob });
     if (!r.ok) throw new Error(await r.text());
     await sb("/rest/v1/tracks?id=eq." + t.id, { method: "PATCH", body: JSON.stringify({ cover_path: path }) });
     if (t.cover_path) fetch(CFG.url + "/storage/v1/object/covers/" + t.cover_path, { method: "DELETE", headers: h }).catch(() => {});
