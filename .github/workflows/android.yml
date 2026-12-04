@@ -23,6 +23,10 @@ jobs:
           if [ ! -f android/app/musecoll.keystore ]; then
             keytool -genkeypair -keystore android/app/musecoll.keystore -storepass musecoll -keypass musecoll -alias musecoll -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Musecoll"
           fi
+      - name: 앱 아이콘 복사
+        run: |
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+          cp public/icon-192.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
       - name: 빌드
         run: gradle -p android assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
