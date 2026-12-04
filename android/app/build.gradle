@@ -1,0 +1,36 @@
+// GitHub 경로: android/app/build.gradle
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.musecoll.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.musecoll.app'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // 같은 서명키로 계속 만들어야 새 버전을 "덮어 설치"할 수 있어요 (musecoll.keystore를 지우지 마세요)
+    signingConfigs {
+        fixed {
+            storeFile file('musecoll.keystore')
+            storePassword 'musecoll'
+            keyAlias 'musecoll'
+            keyPassword 'musecoll'
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.fixed
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
