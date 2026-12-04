@@ -2,7 +2,7 @@
 <!-- GitHub 경로: android/app/src/main/res/xml/widget_info.xml -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/widget"
-    android:minHeight="110dp"
+    android:minHeight="70dp"
     android:minWidth="250dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"
