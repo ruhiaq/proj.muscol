@@ -533,6 +533,8 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
 const $ = (s) => document.querySelector(s);
   /* ---------- 안드로이드 앱 연동 (앱 안에서만 동작, 브라우저에서는 무시됨) ---------- */
 if (window.MuseNative) {
+    // 앱 안의 웹 화면에는 MediaMetadata가 없어서 같은 모양으로 대신 만들어 줌
+  if (typeof MediaMetadata === "undefined") window.MediaMetadata = function (o) { Object.assign(this, o); };
   const H = {};
   window.__mc = (a, v) => { try { if (H[a]) H[a]({ action: a, seekTime: v }); } catch (e) {} };
   let md = null, ps = "none";
