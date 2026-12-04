@@ -9,7 +9,7 @@
 
     <ImageView
         android:id="@+id/w_art"
-        android:layout_width="100dp"
+        android:layout_width="72dp"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
         android:src="@drawable/widget_art_empty" />
@@ -20,10 +20,10 @@
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingStart="12dp"
-        android:paddingTop="6dp"
+        android:paddingStart="10dp"
+        android:paddingTop="3dp"
         android:paddingEnd="8dp"
-        android:paddingBottom="6dp">
+        android:paddingBottom="3dp">
 
         <TextView
             android:id="@+id/w_title"
@@ -33,7 +33,7 @@
             android:maxLines="1"
             android:text="Musecoll"
             android:textColor="#FFFFFF"
-            android:textSize="15sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -43,45 +43,45 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="#9A9AA8"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="0dp"
             android:gravity="center"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/w_prev"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="32dp"
                 android:layout_weight="1"
                 android:background="@android:color/transparent"
                 android:contentDescription="이전"
-                android:padding="10dp"
+                android:padding="7dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_prev" />
 
             <ImageButton
                 android:id="@+id/w_play"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="32dp"
                 android:layout_weight="1"
                 android:background="@android:color/transparent"
                 android:contentDescription="재생/일시정지"
-                android:padding="8dp"
+                android:padding="5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_play" />
 
             <ImageButton
                 android:id="@+id/w_next"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="32dp"
                 android:layout_weight="1"
                 android:background="@android:color/transparent"
                 android:contentDescription="다음"
-                android:padding="10dp"
+                android:padding="7dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_next" />
         </LinearLayout>
