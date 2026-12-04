@@ -401,7 +401,7 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
         <div class="row"><span>곡을 선택하면 재생 화면 자동으로 열기<small>이 기기에만 적용돼요</small></span><label class="switch"><input type="checkbox" id="setAuto"><span class="trk"></span></label></div>
         <div class="row"><span>이퀄라이저<small>10밴드, 내 프리셋 저장</small></span><button class="ghost" id="setEq">열기</button></div>
         <div class="row"><span>다음 곡 미리 받아 두기<small>재생 중에 다음 곡을 미리 내려받아서, 곡이 넘어갈 때 기다림 없이 바로 이어져요. 데이터가 걱정되면 꺼 주세요 (건너뛴 곡은 받은 만큼 낭비돼요)</small></span><label class="switch"><input type="checkbox" id="setPre"><span class="trk"></span></label></div>
-        <div class="row"><span>이퀄라이저·음량 보정 엔진 (Web Audio)<small>폰에서는 알림창의 재생 컨트롤이 안 뜨거나 원격 조작이 안 될 수 있어서 기본으로 꺼져 있어요. 컴퓨터에서는 기본으로 켜져 있어요</small></span><label class="switch"><input type="checkbox" id="setWa"><span class="trk"></span></label></div>
+        <div class="row"><span>이퀄라이저·음량 보정</span><label class="switch"><input type="checkbox" id="setWa"><span class="trk"></span></label></div>
       </div>
       <div class="card">
         <h3>오프라인 저장</h3>
@@ -409,10 +409,12 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
         <div class="row"><span>저장 진행 알림<small id="notifNote">폰에서는 알림으로, 컴퓨터에서는 화면 오른쪽 아래 팝업으로 보여요</small></span><label class="switch"><input type="checkbox" id="setNotif"><span class="trk"></span></label></div>
       </div>
       <div class="card">
-        <h3>재생 진단</h3>
-        <p class="mut sm" style="margin:4px 0">곡이 넘어갈 때 알림이 사라지거나 원격으로 재생이 안 되면, 그 직후에 앱을 열어 이 기록을 복사해서 알려 주세요. (최근 80개가 이 기기에 저장돼요)</p>
-        <pre id="dbgView" class="dbg"></pre>
-        <div class="memo-btns"><button class="ghost" id="dbgCopy">복사</button><button class="ghost" id="dbgClear">지우기</button></div>
+        <div class="row" id="dbgToggle" style="cursor:pointer"><span>재생 진단<small>눌러서 기록 보기</small></span><span class="mut" id="dbgArrow">▾</span></div>
+        <div id="dbgBody" class="hide">
+          <p class="mut sm" style="margin:4px 0">곡이 넘어갈 때 알림이 사라지거나 원격으로 재생이 안 되면, 그 직후에 앱을 열어 이 기록을 복사해서 알려 주세요. (최근 80개가 이 기기에 저장돼요)</p>
+          <pre id="dbgView" class="dbg"></pre>
+          <div class="memo-btns"><button class="ghost" id="dbgCopy">복사</button><button class="ghost" id="dbgClear">지우기</button></div>
+        </div>
       </div>
       <div class="card">
         <h3>앱</h3>
@@ -2072,6 +2074,12 @@ $("#dbgCopy").onclick = async () => {
   catch { toast("복사하지 못했어요. 기록을 길게 눌러 직접 복사해 주세요"); }
 };
 $("#dbgClear").onclick = () => { dbgLog.length = 0; localStorage.removeItem("dbg"); renderSettings(); };
+$("#dbgToggle").onclick = () => {
+  const body = $("#dbgBody"), open = body.classList.contains("hide");
+  body.classList.toggle("hide", !open);
+  $("#dbgArrow").textContent = open ? "▴" : "▾";
+  if (open) { $("#dbgView").textContent = dbgLog.join("\n") || "(아직 기록이 없어요)"; $("#dbgView").scrollTop = $("#dbgView").scrollHeight; }
+};
 let ty = null;
 npEl.addEventListener("touchstart", (e) => { ty = e.target.closest(".np-q, input") ? null : e.touches[0].clientY; }, { passive: true });
 npEl.addEventListener("touchend", (e) => { if (ty != null && e.changedTouches[0].clientY - ty > 90) closeNP(); ty = null; }, { passive: true });
@@ -2124,7 +2132,7 @@ async function loadSettings() {
   } catch {}
 }
 // 폰에서는 기본으로 꺼 둠: Web Audio를 거치면 알림창 미디어 컨트롤이 안 뜨거나 원격 조작이 안 먹힐 수 있음
-const waOn = () => { const v = localStorage.getItem("wa"); return v === null ? !matchMedia("(pointer:coarse)").matches : v === "1"; };
+const waOn = () => { const v = localStorage.getItem("wa"); return v === null ? (!!window.MuseNative || !matchMedia("(pointer:coarse)").matches) : v === "1"; };
 const needGraph = () => waOn() && (eq.on || tracks.some((t) => t.vol_pct && t.vol_pct !== 100));
 function ensureGraph() {
   if (graph) return graph;
