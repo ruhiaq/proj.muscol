@@ -531,6 +531,29 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
 
 <script>
 const $ = (s) => document.querySelector(s);
+  /* ---------- 안드로이드 앱 연동 (앱 안에서만 동작, 브라우저에서는 무시됨) ---------- */
+if (window.MuseNative) {
+  const H = {};
+  window.__mc = (a, v) => { try { if (H[a]) H[a]({ action: a, seekTime: v }); } catch (e) {} };
+  let md = null, ps = "none";
+  const ms = {
+    get metadata() { return md; },
+    set metadata(m) {
+      md = m;
+      try { MuseNative.meta((m && m.title) || "", (m && m.artist) || "", m && m.artwork && m.artwork[0] ? m.artwork[0].src : ""); } catch (e) {}
+    },
+    get playbackState() { return ps; },
+    set playbackState(s) {
+      ps = s;
+      try { MuseNative.state(s === "playing", Math.round((document.querySelector("#audio").currentTime || 0) * 1000)); } catch (e) {}
+    },
+    setActionHandler(a, f) { H[a] = f; },
+    setPositionState(st) {
+      try { if (st && isFinite(st.duration)) MuseNative.pos(Math.round(st.duration * 1000), Math.round((st.position || 0) * 1000)); } catch (e) {}
+    },
+  };
+  Object.defineProperty(navigator, "mediaSession", { value: ms, configurable: true });
+}
 /* 재생 진단 기록: 폰에서 곡이 넘어갈 때·원격 조작 때 무슨 일이 있었는지 설정 탭에서 볼 수 있음 */
 const dbgLog = (() => { try { return JSON.parse(localStorage.getItem("dbg") || "[]"); } catch { return []; } })();
 function dbg(msg) {
