@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GitHub 경로: android/app/src/main/res/drawable/widget_art_empty.xml -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:endColor="#6B2150"
+                android:startColor="#3B2A6B" />
+        </shape>
+    </item>
+    <item
+        android:bottom="30dp"
+        android:drawable="@drawable/ic_music"
+        android:left="30dp"
+        android:right="30dp"
+        android:top="30dp" />
+</layer-list>

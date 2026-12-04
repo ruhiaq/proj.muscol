@@ -72,7 +72,7 @@ public class MediaService extends Service {
             try (InputStream in = new URL(url).openStream()) {
                 Bitmap b = BitmapFactory.decodeStream(in);
                 if (b != null && url.equals(artUrl)) {
-                    art = b;
+                    art = Bitmap.createScaledBitmap(b, 256, 256, true); // 위젯·알림에 쓰기 좋게 작게
                     final MediaService s = inst;
                     if (s != null) MAIN.post(s::refresh);
                 }
@@ -169,6 +169,7 @@ public class MediaService extends Service {
         } else if (wl.isHeld()) {
             wl.release();
         }
+        MuseWidget.refresh(this); // 홈 화면 위젯도 같이 갱신
     }
 
     Notification build(Bitmap b) {
@@ -203,6 +204,8 @@ public class MediaService extends Service {
     @Override
     public void onDestroy() {
         inst = null;
+        playing = false;
+        MuseWidget.refresh(getApplicationContext());
         if (wl != null && wl.isHeld()) wl.release();
         if (session != null) {
             session.setActive(false);
