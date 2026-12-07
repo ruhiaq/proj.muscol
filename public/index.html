@@ -418,6 +418,7 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
       </div>
       <div class="card">
         <h3>앱</h3>
+        <div class="row"><span>숨긴 곡 관리<small id="hidInfo"></small></span><button class="ghost" id="setHidden">열기</button></div>
         <div class="row"><span>최신 버전으로 새로고침<small>앱 화면 보관분을 지우고 다시 불러와요 (저장한 곡은 지워지지 않아요)</small></span><button class="ghost" id="setRefresh">새로고침</button></div>
         <div class="row"><span>로그아웃</span><button class="ghost" id="setLogout">로그아웃</button></div>
       </div>
@@ -603,6 +604,7 @@ document.body.classList.add("paused");
 const audio = $("#audio");
 let CFG, S = null, tracks = [], curId = null, shuffle = false, rep = 0, queue = [], qpos = -1, plists = [], plId = null, plItems = [], coverTarget = null, allPl = [], saved = new Set(), curBlob = null, favView = false, pendingSeek = 0, lastSave = 0;
 const LIMIT_GB = 9.5;
+let hiddenSet = new Set(); // 내 계정이 숨긴 곡 id
 
 /* ---------- 로그인 / 토큰 ---------- */
 async function auth(body, grant) {
@@ -663,6 +665,7 @@ async function load() {
   try {
     tracks = await sb("/rest/v1/tracks?select=id,title,artist,duration_sec,file_key,file_size,cover_path,fav,vol_pct,memo,created_at&order=created_at.desc&limit=1000");
     await applyFavs();
+    await applyHidden();
     await loadPlaylists();
     cacheNow();
     const used = await sb("/rest/v1/rpc/used_bytes", { method: "POST", body: "{}" });
@@ -671,6 +674,7 @@ async function load() {
     const c = e instanceof TypeError && JSON.parse(localStorage.getItem("cache") || "null");
     if (!c) throw e;
     ({ tracks, plists, allPl } = c);
+    hiddenSet = new Set(c.hidden || []);
     allLists = c.allLists || c.plists;
     applyPl();
     $("#usage").textContent = "오프라인 — 저장한 곡(⬇)만 재생돼요";
@@ -684,7 +688,7 @@ const collator = new Intl.Collator("ko");
 let ctx = "lib", tab = "lib"; // ctx: 지금 재생 중인 목록의 출처("lib" 듣기 / "pl" 플레이리스트)
 const plTracks = () => plItems.map((id) => tracks[byId(id)]).filter(Boolean);
 const libView = () => {
-  let v = favView ? tracks.filter((t) => t.fav) : tracks;
+  let v = tracks.filter((t) => !hiddenSet.has(t.id) && (!favView || t.fav));
   const q = ($("#q").value || "").trim().toLowerCase();
   if (q) v = v.filter((t) => (t.title + " " + (t.artist || "")).toLowerCase().includes(q));
   const m = $("#sort").value;
@@ -1287,6 +1291,7 @@ async function menu(t, mode) {
   add("다음에 재생", () => enqueue(t, true));
   add("대기열 끝에 추가", () => enqueue(t, false));
   add(saved.has(t.file_key) ? "이 기기에서 저장 해제" : "이 기기에 저장 (오프라인용)", () => toggleSave(t));
+  if (mode === "lib") add("라이브러리에서 숨기기", () => hideTrack(t));
   const i = await pick(t.title, labels);
   if (i >= 0) acts[i]();
 }
@@ -1519,7 +1524,7 @@ $("#coverIn").onchange = async (e) => {
 };
 
 /* ---------- 즐겨찾기 · 대기열 · 검색 · 이어 듣기 ---------- */
-function cacheNow() { try { localStorage.setItem("cache", JSON.stringify({ tracks, plists, allPl, allLists })); } catch {} }
+function cacheNow() { try { localStorage.setItem("cache", JSON.stringify({ tracks, plists, allPl, allLists, hidden: [...hiddenSet] })); } catch {} }
 function syncFavBtn() {
   const t = tracks[byId(curId)];
   for (const b of [$("#favBtn"), $("#npFav")]) {
@@ -1548,7 +1553,56 @@ async function toggleFav(t) {
   } catch (e) { t.fav = !v; render(); alert("즐겨찾기를 바꾸지 못했어요: " + e.message); }
 }
 $("#favBtn").onclick = $("#npFav").onclick = () => { const t = tracks[byId(curId)]; if (t) toggleFav(t); };
-
+  
+/* ---------- 곡 숨기기 (계정별) ---------- */
+async function applyHidden() {
+  try {
+    const r = await sb("/rest/v1/hidden_tracks?select=track_id&limit=10000");
+    hiddenSet = new Set(r.map((x) => x.track_id));
+  } catch {}
+}
+async function hideTrack(t) {
+  hiddenSet.add(t.id);
+  render();
+  try {
+    await sb("/rest/v1/hidden_tracks?on_conflict=user_id,track_id", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates" }, body: JSON.stringify({ track_id: t.id }) });
+    cacheNow();
+    toast("숨겼어요. 설정의 '숨긴 곡 관리'에서 볼 수 있어요");
+  } catch (e) { hiddenSet.delete(t.id); render(); alert("숨기지 못했어요: " + e.message); }
+}
+async function unhideTrack(t) {
+  hiddenSet.delete(t.id);
+  try {
+    await sb("/rest/v1/hidden_tracks?track_id=eq." + t.id, { method: "DELETE" });
+    cacheNow();
+  } catch (e) { hiddenSet.add(t.id); alert("숨김을 풀지 못했어요: " + e.message); }
+  render();
+}
+function hiddenDlg() {
+  const d = $("#pdlg"), body = $("#pdBody");
+  const draw = () => {
+    body.replaceChildren();
+    const h = document.createElement("div");
+    h.style.fontWeight = "700";
+    h.textContent = "숨긴 곡 " + tracks.filter((t) => hiddenSet.has(t.id)).length + "곡";
+    body.append(h);
+    const list = tracks.filter((t) => hiddenSet.has(t.id));
+    const hint = document.createElement("div");
+    hint.className = "mut sm";
+    hint.style.padding = "6px 0";
+    hint.textContent = list.length ? "곡을 누르면 숨김이 풀리고 라이브러리에 다시 나와요." : "숨긴 곡이 없어요.";
+    body.append(hint);
+    list.forEach((t) => {
+      const b = document.createElement("button");
+      b.className = "mi";
+      b.textContent = "↩ " + t.title + (t.artist ? " — " + t.artist : "");
+      b.onclick = async () => { await unhideTrack(t); draw(); renderSettings(); };
+      body.append(b);
+    });
+  };
+  draw();
+  d.showModal();
+}
 function saveQueue() { try { localStorage.setItem("rq", JSON.stringify({ queue, qpos, src: qsrc })); } catch {} }
 function enqueue(t, next) {
   if (curId == null || !queue.length) { play(byId(t.id)); return; }
@@ -2026,6 +2080,7 @@ function renderSettings() {
   $("#setNotif").checked = notifOn();
   $("#setPre").checked = preOn();
   $("#setWa").checked = waOn();
+  $("#hidInfo").textContent = tracks.filter((t) => hiddenSet.has(t.id)).length + "곡 숨김";
   $("#dbgView").textContent = dbgLog.join("\n") || "(아직 기록이 없어요)";
   $("#dbgView").scrollTop = $("#dbgView").scrollHeight;
   const keys = [...saved];
@@ -2064,6 +2119,7 @@ $("#setRefresh").onclick = async () => {
   location.reload();
 };
 $("#setLogout").onclick = logout;
+$("#setHidden").onclick = hiddenDlg;  
 $("#setPre").onchange = () => localStorage.setItem("preload", $("#setPre").checked ? "1" : "0");
 $("#setWa").onchange = () => {
   localStorage.setItem("wa", $("#setWa").checked ? "1" : "0");
