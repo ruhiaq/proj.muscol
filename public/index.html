@@ -1773,8 +1773,8 @@ function renderEdit() {
     const vl = document.createElement("span");
     vl.className = "mut sm";
     const vs = document.createElement("input");
-    vs.type = "range"; vs.min = 50; vs.max = 150; vs.step = 5; vs.value = t.vol_pct || 100;
-    const upd = () => { vl.textContent = "기본 음량 " + vs.value + "%"; fill(vs); };
+    vs.type = "range"; vs.min = 50; vs.max = 250; vs.step = 5; vs.value = t.vol_pct || 100;
+    const upd = () => { vl.textContent = "기본 음량 " + vs.value + "%" + (Number(vs.value) > 100 && !waOn() ? " (보정 엔진 꺼짐: 100%까지만 적용)" : ""); fill(vs); };
     vs.oninput = () => {
       upd();
       t.vol_pct = Number(vs.value);
