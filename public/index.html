@@ -622,9 +622,10 @@ async function auth(body, grant) {
   localStorage.setItem("sess", JSON.stringify(S));
   checkUser();
 }
+let refreshing = null;
 async function token() {
   if (S.exp - Date.now() / 1000 < 60) {
-    try { await auth({ refresh_token: S.refresh }, "refresh_token"); }
+    try { await (refreshing ||= auth({ refresh_token: S.refresh }, "refresh_token").finally(() => { refreshing = null; })); }
     catch (e) { if (e instanceof TypeError) return S.access; logout(); throw new Error("다시 로그인해 주세요"); }
   }
   return S.access;
@@ -664,21 +665,57 @@ async function api(path, opt = {}) {
 /* ---------- 곡 목록 ---------- */
 const fmt = (s) => (s ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0") : "");
 
+function paintCache() { // 폰에 저장해 둔 목록을 먼저 보여줌 (서버 응답 기다리지 않음)
+  try {
+    const c = JSON.parse(localStorage.getItem("cache") || "null");
+    if (!c || !c.tracks) return false;
+    ({ tracks, plists, allPl } = c);
+    allLists = c.allLists || c.plists;
+    hiddenSet = new Set(c.hidden || []);
+    applyPl();
+    return true;
+  } catch { return false; }
+}
 async function load() {
   try {
-    tracks = await sb("/rest/v1/tracks?select=id,title,artist,duration_sec,file_key,file_size,cover_path,fav,vol_pct,memo,created_at&order=created_at.desc&limit=1000");
-    await applyFavs();
-    await applyHidden();
-    await loadPlaylists();
+    const P = { // 한꺼번에 동시에 요청
+      tr: sb("/rest/v1/tracks?select=id,title,artist,duration_sec,file_key,file_size,cover_path,vol_pct,created_at&order=created_at.desc&limit=1000"),
+      fav: sb("/rest/v1/favorites?select=track_id&limit=10000"),
+      hid: sb("/rest/v1/hidden_tracks?select=track_id&limit=10000").catch(() => null),
+      pl: sb("/rest/v1/playlists?select=id,name,cover_track_id,user_id,is_public,owner_label&order=created_at"),
+      pt: sb("/rest/v1/playlist_tracks?select=playlist_id,track_id,position&order=position&limit=1000"),
+    };
+    const old = new Map(tracks.map((t) => [t.id, t.memo]));
+    tracks = await P.tr;
+    tracks.forEach((t) => { if (old.has(t.id)) t.memo = old.get(t.id); });
+    const fav = new Set((await P.fav).map((x) => x.track_id));
+    tracks.forEach((t) => (t.fav = fav.has(t.id)));
+    const h = await P.hid;
+    if (h) hiddenSet = new Set(h.map((x) => x.track_id));
+    allLists = await P.pl;
+    plists = allLists.filter((p) => p.user_id === myUid());
+    allPl = await P.pt;
+    applyPl();
     cacheNow();
-    const used = await sb("/rest/v1/rpc/used_bytes", { method: "POST", body: "{}" });
-    $("#usage").textContent = (used / 1073741824).toFixed(2) + " / " + LIMIT_GB + " GB 사용";
+    // 기다리지 않고 뒤에서 받는 것들
+    sb("/rest/v1/rpc/used_bytes", { method: "POST", body: "{}" })
+      .then((used) => { $("#usage").textContent = (used / 1073741824).toFixed(2) + " / " + LIMIT_GB + " GB 사용"; })
+      .catch(() => {});
+    sb("/rest/v1/tracks?select=id,memo&limit=1000")
+      .then((r) => {
+        const m = new Map(r.map((x) => [x.id, x.memo]));
+        tracks.forEach((t) => { if (m.has(t.id)) t.memo = m.get(t.id); });
+        cacheNow();
+        const t = tracks[byId(curId)];
+        if (t && $("#memoEdit").classList.contains("hide")) paintMemo(t);
+      })
+      .catch(() => {});
   } catch (e) {
     const c = e instanceof TypeError && JSON.parse(localStorage.getItem("cache") || "null");
     if (!c) throw e;
     ({ tracks, plists, allPl } = c);
-    hiddenSet = new Set(c.hidden || []);
     allLists = c.allLists || c.plists;
+    hiddenSet = new Set(c.hidden || []);
     applyPl();
     $("#usage").textContent = "오프라인 — 저장한 곡(⬇)만 재생돼요";
   }
@@ -2506,6 +2543,7 @@ function start() {
   showTab("lib");
   refreshSaved();
   loadSettings();
+  paintCache();  
   load().then(restore).catch((e) => ($("#empty").textContent = "목록을 불러오지 못했어요: " + e.message));
 }
 $("#lbtn").onclick = async () => {
@@ -2518,10 +2556,13 @@ window.addEventListener("online", () => { if (S) load().catch(() => {}); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 (async () => {
   try {
-    try {
+    CFG = JSON.parse(localStorage.getItem("cfg") || "null");
+    if (CFG) {
+      fetch("/api/config").then((r) => r.json()).then((c) => localStorage.setItem("cfg", JSON.stringify(c))).catch(() => {});
+    } else {
       CFG = await (await fetch("/api/config")).json();
       localStorage.setItem("cfg", JSON.stringify(CFG));
-    } catch { CFG = JSON.parse(localStorage.getItem("cfg") || "null"); }
+    }
     if (!CFG) throw new Error("no config");
     S = JSON.parse(localStorage.getItem("sess") || "null");
     if (S) { checkUser(); start(); } else $("#login").classList.remove("hide");
