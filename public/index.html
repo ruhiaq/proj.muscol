@@ -400,7 +400,7 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
         <div class="hero">
           <button class="ib" id="plMore" data-ic="more" title="플레이리스트 설정" style="position:absolute;top:10px;right:10px"></button>
           <div class="phd"><div class="pcov bigcov" id="plCov"></div><div><button class="ghost sm" id="plBack">← 목록</button><h2 id="plName"></h2><div class="mut" id="plSub"></div></div></div>
-          <div class="acts"><button class="pri" id="plPlay"><span data-ic="play"></span>재생</button></div>
+        <div class="acts"><button class="pri" id="plPlay"><span data-ic="play"></span>재생</button><button class="ghost" id="plShuf"><span data-ic="shuffle"></span>셔플 재생</button></div>
         </div>
         <ul id="plTracks" class="tl"></ul>
         <p class="mut" id="plEmpty"></p>
@@ -1542,6 +1542,12 @@ $("#plPlay").onclick = () => {
   ctx = "pl";
   userPlay(byId(v[0].id));
 };
+$("#plShuf").onclick = () => {
+  const v = plTracks();
+  if (!v.length) return;
+  shuffle = true; ctlUi(); ctx = "pl";
+  userPlay(byId(v[Math.floor(Math.random() * v.length)].id));
+};  
 $("#plNew").onclick = async () => {
   const name = prompt("새 플레이리스트 이름");
   if (!name || !name.trim()) return;
