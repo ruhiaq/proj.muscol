@@ -2195,7 +2195,6 @@ function fillQ(box) {
   const lab = (txt) => { const d = document.createElement("div"); d.className = "qlab"; d.textContent = txt; return d; };
   const from = 0, to = queue.length;
   const rest = queue.slice(qpos + 1).reduce((n, id) => n + ((tracks[byId(id)] || {}).duration_sec || 0), 0);
-  if (from > 0) box.append(lab("… 앞의 " + from + "곡"));
   for (let i = from; i < to; i++) {
     const t = tracks[byId(queue[i])];
     if (!t) continue;
@@ -2230,7 +2229,7 @@ function fillQ(box) {
     d.append(cw, tx, du, btn("more", () => qMenu(i), "더 보기"));
     d.onclick = () => { if (dragJust || i === qpos) return; qpos = i; play(byId(queue[qpos]), true); };
     box.append(d);
-    
+  }
   if (qpos >= queue.length - 1) box.append(lab("마지막 곡이에요"));
   const cur = box.querySelector(".nq.on"), sc = box.closest(".np-pane, #side");
   if (box._jump && cur && sc && sc.scrollHeight > sc.clientHeight)
