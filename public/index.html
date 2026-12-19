@@ -621,6 +621,7 @@ const audio = $("#audio");
 let CFG, S = null, tracks = [], curId = null, shuffle = false, rep = 0, queue = [], qpos = -1, plists = [], plId = null, plItems = [], coverTarget = null, allPl = [], saved = new Set(), curBlob = null, favView = false, pendingSeek = 0, lastSave = 0;
 const LIMIT_GB = 9.5;
 let hiddenSet = new Set(); // 내 계정이 숨긴 곡 id
+let playCounts = new Map(), countDone = null; // 내 재생 횟수, 이번 곡의 횟수 집계 여부
 
 /* ---------- 로그인 / 토큰 ---------- */
 async function auth(body, grant) {
@@ -692,9 +693,10 @@ function paintCache() { // 폰에 저장해 둔 목록을 먼저 보여줌 (서�
 async function load() {
   try {
     const P = { // 한꺼번에 동시에 요청
-      tr: sb("/rest/v1/tracks?select=id,title,artist,duration_sec,file_key,file_size,cover_path,vol_pct,created_at&order=created_at.desc&limit=1000"),
+      tr: sb("/rest/v1/tracks?select=id,user_id,title,artist,duration_sec,file_key,file_size,cover_path,vol_pct,created_at&order=created_at.desc&limit=1000"),
       fav: sb("/rest/v1/favorites?select=track_id&limit=10000"),
       hid: sb("/rest/v1/hidden_tracks?select=track_id&limit=10000").catch(() => null),
+      pc: sb("/rest/v1/play_counts?select=track_id,plays&limit=10000").catch(() => null),      
       pl: sb("/rest/v1/playlists?select=id,name,cover_track_id,user_id,is_public,owner_label&order=created_at"),
       pt: sb("/rest/v1/playlist_tracks?select=playlist_id,track_id,position&order=position&limit=1000"),
     };
@@ -705,6 +707,8 @@ async function load() {
     tracks.forEach((t) => (t.fav = fav.has(t.id)));
     const h = await P.hid;
     if (h) hiddenSet = new Set(h.map((x) => x.track_id));
+    const pcr = await P.pc;
+    if (pcr) playCounts = new Map(pcr.map((x) => [x.track_id, x.plays]));    
     allLists = await P.pl;
     plists = allLists.filter((p) => p.user_id === myUid());
     allPl = await P.pt;
@@ -1052,6 +1056,7 @@ async function play(i, keep, resumeAt) {
     if (prev) URL.revokeObjectURL(prev);
     dbg(r.blob ? "기기에 받아 둔 파일로 재생" : "서버에서 스트리밍");
     autoDone = null;
+    countDone = null;    
     if (r.data) autoPut(t, r.data).catch(() => {});
     metaDone = null; setMeta(t);
     const started = audio.play(); // 소리 시작을 먼저 요청하고,
@@ -1717,6 +1722,25 @@ function hiddenDlg() {
   draw();
   d.showModal();
 }
+/* ---------- 재생 횟수 (계정별): 곡을 30초 이상 들으면 1회 ---------- */
+async function countPlay(t) {
+  const n = (playCounts.get(t.id) || 0) + 1;
+  playCounts.set(t.id, n);
+  if (t.id === curId) paintInfo(t);
+  try {
+    await sb("/rest/v1/play_counts?on_conflict=user_id,track_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates" },
+      body: JSON.stringify({ track_id: t.id, plays: n }),
+    });
+  } catch {}
+}
+audio.addEventListener("timeupdate", () => {
+  if (!curId || countDone === curId || audio.paused || audio.currentTime < 30) return;
+  countDone = curId;
+  const t = tracks[byId(curId)];
+  if (t) countPlay(t);
+});  
 function saveQueue() { try { localStorage.setItem("rq", JSON.stringify({ queue, qpos, src: qsrc })); } catch {} }
 function enqueue(t, next) {
   if (curId == null || !queue.length) { play(byId(t.id)); return; }
@@ -2036,11 +2060,14 @@ function paintInfo(t) {
     ["아티스트", t.artist || "-"],
     ["재생시간", tfmt(t.duration_sec)],
     ["형식 · 크기", (t.file_key.endsWith(".wav") ? "WAV" : "MP3") + " · " + ((t.file_size || 0) / 1048576).toFixed(1) + "MB"],
+    ["비트레이트", t.file_size && t.duration_sec ? "약 " + Math.round((t.file_size * 8) / t.duration_sec / 1000) + " kbps" : "-"],
     ["기본 음량", (t.vol_pct || 100) + "%"],
     ["오프라인 저장", saved.has(t.file_key) ? "저장됨 (이 기기)" : "저장 안 됨"],
+    ["재생 횟수", (playCounts.get(t.id) || 0) + "회"],    
     ["즐겨찾기", t.fav ? "예" : "아니오"],
     ["플레이리스트", inPl.length ? inPl.join(", ") : "없음"],
     ["추가한 날", t.created_at ? new Date(t.created_at).toLocaleDateString("ko-KR") : "-"],
+    ["올린 계정", t.user_id ? (t.user_id === myUid() ? "나" : "다른 계정") : "-"],    
   ].forEach(([k, v]) => {
     const d = document.createElement("div");
     d.className = "irow";
