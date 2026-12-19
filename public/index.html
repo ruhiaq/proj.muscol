@@ -1787,7 +1787,7 @@ function renderQueue() {
     qPanel.append(e);
     return;
   }
-  queue.slice(qpos, qpos + 100).forEach((id, k) => {
+  queue.slice(qpos).forEach((id, k) => {
     const t = tracks[byId(id)];
     const d = document.createElement("div");
     d.className = "qi" + (k === 0 ? " on" : "");
@@ -1795,7 +1795,7 @@ function renderQueue() {
     d.onclick = () => { if (k > 0) { qpos += k; play(byId(queue[qpos]), true); } };
     qPanel.append(d);
   });
-  const more = queue.length - (qpos + 100);
+  const more = 0;
   if (more > 0) {
     const e = document.createElement("div");
     e.className = "mut";
@@ -2191,7 +2191,7 @@ function fillQ(box) {
     return;
   }
   const lab = (txt) => { const d = document.createElement("div"); d.className = "qlab"; d.textContent = txt; return d; };
-  const from = Math.max(0, qpos - 30), to = Math.min(queue.length, qpos + 101 + qExtra);
+  const from = 0, to = queue.length;
   const rest = queue.slice(qpos + 1).reduce((n, id) => n + ((tracks[byId(id)] || {}).duration_sec || 0), 0);
   if (from > 0) box.append(lab("… 앞의 " + from + "곡"));
   for (let i = from; i < to; i++) {
@@ -2228,15 +2228,7 @@ function fillQ(box) {
     d.append(cw, tx, du, btn("more", () => qMenu(i), "더 보기"));
     d.onclick = () => { if (dragJust || i === qpos) return; qpos = i; play(byId(queue[qpos]), true); };
     box.append(d);
-  }
-  if (to < queue.length) {
-    const mb = document.createElement("button");
-    mb.className = "ghost sm";
-    mb.style.margin = "10px auto";
-    mb.textContent = "남은 " + (queue.length - to) + "곡 더 보기";
-    mb.onclick = () => { qExtra += 200; refreshQueueUIs(); };
-    box.append(mb);
-  }  
+    
   if (qpos >= queue.length - 1) box.append(lab("마지막 곡이에요"));
   const cur = box.querySelector(".nq.on"), sc = box.closest(".np-pane, #side");
   if (cur && sc && sc.scrollHeight > sc.clientHeight)
