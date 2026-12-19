@@ -309,6 +309,9 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
   .top{position:fixed;top:0;left:0;right:0}
   .top.compact{grid-template-areas:"brand out"}
   .top.compact .search,.top.compact .tabs{display:none}
+#pdlg[open]{display:flex;flex-direction:column;overflow:hidden}
+#pdlg #pdX{order:-1;align-self:flex-end;width:auto;flex:none;margin:0 0 8px;padding:8px 14px}
+#pdBody{flex:1;min-height:0;overflow-y:auto}  
 }</style>
 </head>
 <body>
