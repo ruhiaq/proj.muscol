@@ -305,8 +305,11 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
   .volrow button.sm{padding:6px 9px;font-size:12px;white-space:nowrap}
 }  
 .brand{cursor:pointer;-webkit-tap-highlight-color:transparent}
-@media (max-width:899px){.top{position:sticky;top:-100px}}  
-</style>
+@media (max-width:899px){.top{position:sticky;top:-100px}}  @media (max-width:899px){
+  .top{position:fixed;top:0;left:0;right:0}
+  .top.compact{grid-template-areas:"brand out"}
+  .top.compact .search,.top.compact .tabs{display:none}
+}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs></svg>
@@ -2557,6 +2560,7 @@ function start() {
   $("#side").classList.remove("hide");
   $("#searchBox").classList.remove("hide");
   $("#logout").classList.remove("hide");
+  if (window.measureTop) measureTop();  
   showTab("lib");
   refreshSaved();
   loadSettings();
@@ -2569,7 +2573,35 @@ $("#lbtn").onclick = async () => {
   catch (e) { $("#lerr").textContent = e.message; }
 };
 $("#logout").onclick = logout;
-document.querySelector(".brand").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });  
+document.querySelector(".brand").onclick = () => {
+  if (!S) return;
+  if (tab === "lib") window.scrollTo({ top: 0, behavior: "smooth" });
+  else showTab("lib");
+};
+
+/* 폰: 로고 줄은 항상 보이고, 아래로 스크롤하면 검색·탭 줄은 접힘 (위로 스크롤하면 다시 펼쳐짐) */
+(() => {
+  const top = document.querySelector(".top"), phone = () => innerWidth < 900;
+  const measure = () => {
+    if (!phone()) { document.body.style.paddingTop = ""; top.classList.remove("compact"); return; }
+    const c = top.classList.contains("compact");
+    top.classList.remove("compact");
+    document.body.style.paddingTop = top.offsetHeight + "px";
+    if (c) top.classList.add("compact");
+  };
+  window.measureTop = measure;
+  let last = 0;
+  addEventListener("scroll", () => {
+    if (!phone()) return;
+    const y = scrollY, d = y - last;
+    if (y < 30) { top.classList.remove("compact"); last = y; return; }
+    if (Math.abs(d) < 8) return;
+    top.classList.toggle("compact", d > 0);
+    last = y;
+  }, { passive: true });
+  addEventListener("resize", measure);
+  measure();
+})(); 
 window.addEventListener("online", () => { if (S) load().catch(() => {}); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 (async () => {
