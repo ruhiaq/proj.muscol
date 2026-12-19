@@ -1875,14 +1875,24 @@ function renderEdit() {
     vl.className = "mut sm";
     const vs = document.createElement("input");
     vs.type = "range"; vs.min = 50; vs.max = 250; vs.step = 5; vs.value = t.vol_pct || 100;
+    vs.style.touchAction = "pan-y"; // 세로로 쓸 때는 스크롤이 우선
+    vs._ok = true;
+    vs.addEventListener("pointerdown", (e) => {
+      const r = vs.getBoundingClientRect();
+      const x = r.left + ((vs.value - vs.min) / (vs.max - vs.min)) * r.width;
+      vs._ok = Math.abs(e.clientX - x) < 30; // 현재 위치(동그라미) 근처를 잡았을 때만 조절
+    });
+    ["pointerup", "pointercancel"].forEach((ev) => vs.addEventListener(ev, () => setTimeout(() => { vs._ok = true; }, 0)));
+    vs.addEventListener("keydown", () => { vs._ok = true; });    
     const upd = () => { vl.textContent = "기본 음량 " + vs.value + "%" + (Number(vs.value) > 100 && !waOn() ? " (보정 엔진 꺼짐: 100%까지만 적용)" : ""); fill(vs); };
     vs.oninput = () => {
+      if (!vs._ok) { vs.value = t.vol_pct || 100; fill(vs); return; }
       upd();
       t.vol_pct = Number(vs.value);
       if (needGraph()) ensureGraph();
       if (t.id === curId) applyTrackGain();
     };
-    vs.onchange = () => saveField(t, { vol_pct: Number(vs.value) });
+    vs.onchange = () => { if (vs._ok) saveField(t, { vol_pct: Number(vs.value) }); };
     const rb = document.createElement("button");
     rb.className = "sm";
     rb.textContent = "100%로";
