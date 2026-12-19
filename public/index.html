@@ -679,6 +679,16 @@ async function api(path, opt = {}) {
 /* ---------- 곡 목록 ---------- */
 const fmt = (s) => (s ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0") : "");
 
+async function sbAll(path) { // 1000줄씩 이어서 전부 받음
+  const out = [];
+  for (let off = 0; ; off += 1000) {
+    const r = await sb(path + "&limit=1000&offset=" + off);
+    out.push(...r);
+    if (r.length < 1000) break;
+  }
+  return out;
+}
+  
 function paintCache() { // 폰에 저장해 둔 목록을 먼저 보여줌 (서버 응답 기다리지 않음)
   try {
     const c = JSON.parse(localStorage.getItem("cache") || "null");
@@ -698,7 +708,7 @@ async function load() {
       hid: sb("/rest/v1/hidden_tracks?select=track_id&limit=10000").catch(() => null),
       pc: sb("/rest/v1/play_counts?select=track_id,plays&limit=10000").catch(() => null),      
       pl: sb("/rest/v1/playlists?select=id,name,cover_track_id,user_id,is_public,owner_label&order=created_at"),
-      pt: sb("/rest/v1/playlist_tracks?select=playlist_id,track_id,position&order=position&limit=1000"),
+      pt: sbAll("/rest/v1/playlist_tracks?select=playlist_id,track_id,position&order=playlist_id,position,track_id"),
     };
     const old = new Map(tracks.map((t) => [t.id, t.memo]));
     tracks = await P.tr;
@@ -917,6 +927,7 @@ function buildQueue(startId) {
   let ids = view().map((t) => t.id);
   if (!ids.includes(startId)) ids = tracks.map((t) => t.id);
   qsrc = [...ids];
+  qExtra = 0;  
   if (shuffle) {
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -1420,7 +1431,7 @@ let allLists = []; // 내 플레이리스트 + 다른 계정이 공개한 플레
 async function loadPlaylists() {
   allLists = await sb("/rest/v1/playlists?select=id,name,cover_track_id,user_id,is_public,owner_label&order=created_at");
   plists = allLists.filter((p) => p.user_id === myUid()); // 내 것만 (담기 목록 등에 쓰임)
-  allPl = await sb("/rest/v1/playlist_tracks?select=playlist_id,track_id,position&order=position&limit=1000");
+  allPl = await sbAll("/rest/v1/playlist_tracks?select=playlist_id,track_id,position&order=playlist_id,position,track_id");
   applyPl();
 }
 function repCover(pid) {
@@ -2118,6 +2129,7 @@ function moveInQueue(a, b) {
   refreshQueueUIs();
 }
 let dragJust = false;
+let qExtra = 0; // 재생 목록 탭에서 "더 보기"로 늘린 곡 수  
 function startDrag(e, box, row) {
   e.preventDefault();
   e.stopPropagation();
@@ -2179,7 +2191,7 @@ function fillQ(box) {
     return;
   }
   const lab = (txt) => { const d = document.createElement("div"); d.className = "qlab"; d.textContent = txt; return d; };
-  const from = Math.max(0, qpos - 30), to = Math.min(queue.length, qpos + 101);
+  const from = Math.max(0, qpos - 30), to = Math.min(queue.length, qpos + 101 + qExtra);
   const rest = queue.slice(qpos + 1).reduce((n, id) => n + ((tracks[byId(id)] || {}).duration_sec || 0), 0);
   if (from > 0) box.append(lab("… 앞의 " + from + "곡"));
   for (let i = from; i < to; i++) {
@@ -2217,6 +2229,14 @@ function fillQ(box) {
     d.onclick = () => { if (dragJust || i === qpos) return; qpos = i; play(byId(queue[qpos]), true); };
     box.append(d);
   }
+  if (to < queue.length) {
+    const mb = document.createElement("button");
+    mb.className = "ghost sm";
+    mb.style.margin = "10px auto";
+    mb.textContent = "남은 " + (queue.length - to) + "곡 더 보기";
+    mb.onclick = () => { qExtra += 200; refreshQueueUIs(); };
+    box.append(mb);
+  }  
   if (qpos >= queue.length - 1) box.append(lab("마지막 곡이에요"));
   const cur = box.querySelector(".nq.on"), sc = box.closest(".np-pane, #side");
   if (cur && sc && sc.scrollHeight > sc.clientHeight)
