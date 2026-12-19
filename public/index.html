@@ -405,6 +405,9 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
       </div>
       <div class="card">
         <h3>오프라인 저장</h3>
+        <div class="row"><span>최근 들은 곡 자동 저장<small id="autoInfo"></small></span><label class="switch"><input type="checkbox" id="setAutoSave"><span class="trk"></span></label></div>
+        <div class="row"><span>자동 저장 최대 용량</span><select id="autoCap"><option value="300">300MB</option><option value="1000">1GB</option><option value="3000">3GB</option></select></div>
+        <div class="row"><span>자동 저장한 곡 비우기</span><button class="ghost" id="autoClear">비우기</button></div>
         <div class="row"><span id="offInfo">-</span><button class="ghost" id="offClear">모두 삭제</button></div>
         <div class="row"><span>저장 진행 알림<small id="notifNote">폰에서는 알림으로, 컴퓨터에서는 화면 오른쪽 아래 팝업으로 보여요</small></span><label class="switch"><input type="checkbox" id="setNotif"><span class="trk"></span></label></div>
       </div>
@@ -903,6 +906,13 @@ async function resolveSrc(t) {
     const blob = await store("readonly", (x) => x.get(t.file_key));
     if (blob) return { id: t.id, url: URL.createObjectURL(blob), blob: true };
   }
+  if (autoKeys.has(t.file_key)) {
+    try {
+      const blob = await store("readonly", (x) => x.get(t.file_key), "auto");
+      if (blob) { autoTouch(t.file_key); return { id: t.id, url: URL.createObjectURL(blob), blob: true }; }
+    } catch {}
+    autoKeys.delete(t.file_key);
+  }
   if (!navigator.onLine) throw new Error("오프라인이라 저장된(⬇) 곡만 재생할 수 있어요");
   return { id: t.id, url: await urlFor(t.file_key), blob: false };
 }
@@ -934,7 +944,7 @@ function warmNext(t, url) {
       if (Number(res.headers.get("Content-Length")) > 60 * 1048576) { ctl.abort(); return; }
       const blob = await res.blob();
       if (ctl.signal.aborted || !pre || pre.id !== t.id) return;
-      pre = { id: t.id, url: URL.createObjectURL(blob), blob: true };
+      pre = { id: t.id, url: URL.createObjectURL(blob), blob: true, data: blob };
     } catch {}
   }, 4000);
 }
@@ -967,7 +977,7 @@ function syncPos() {
 function quickSrc(t) {
   if (pre && pre.id === t.id) { const p = pre; pre = null; return p; }
   const c = cache[t.file_key];
-  if (!saved.has(t.file_key) && c && c.exp > Date.now()) return { id: t.id, url: c.url, blob: false };
+  if (!saved.has(t.file_key) && !autoKeys.has(t.file_key) && c && c.exp > Date.now()) return { id: t.id, url: c.url, blob: false };
   return null;
 }
 async function play(i, keep, resumeAt) {
@@ -991,6 +1001,8 @@ async function play(i, keep, resumeAt) {
     audio.src = r.url;
     if (prev) URL.revokeObjectURL(prev);
     dbg(r.blob ? "기기에 받아 둔 파일로 재생" : "서버에서 스트리밍");
+    autoDone = null;
+    if (r.data) autoPut(t, r.data).catch(() => {});
     metaDone = null; setMeta(t);
     const started = audio.play(); // 소리 시작을 먼저 요청하고,
     announce(t);                  // 화면(재생 화면, 잠금 화면 정보) 갱신은 그 직후에
@@ -1175,21 +1187,26 @@ $("#file").onchange = async (e) => {
 
 /* ---------- 오프라인 저장 (이 기기의 IndexedDB) ---------- */
 const idb = new Promise((ok, no) => {
-  const r = indexedDB.open("mymusic", 1);
-  r.onupgradeneeded = () => r.result.createObjectStore("audio");
+  const r = indexedDB.open("mymusic", 2);
+  r.onupgradeneeded = () => {
+    const db = r.result;
+    if (!db.objectStoreNames.contains("audio")) db.createObjectStore("audio");
+    if (!db.objectStoreNames.contains("auto")) db.createObjectStore("auto");
+  };
   r.onsuccess = () => ok(r.result);
   r.onerror = () => no(r.error);
 });
-async function store(mode, fn) {
-  const db = await idb;
+async function store(mode, fn, name) {
+  const db = await idb, nm = name || "audio";
   return new Promise((ok, no) => {
-    const t = db.transaction("audio", mode), q = fn(t.objectStore("audio"));
+    const t = db.transaction(nm, mode), q = fn(t.objectStore(nm));
     t.oncomplete = () => ok(q && q.result);
     t.onerror = () => no(t.error);
   });
 }
 async function refreshSaved() {
   try { saved = new Set(await store("readonly", (x) => x.getAllKeys())); render(); } catch {}
+  try { autoKeys = new Set(await store("readonly", (x) => x.getAllKeys(), "auto")); } catch {}
 }
 async function saveTrack(t, prog, signal) {
   if (saved.has(t.file_key)) return;
@@ -1281,7 +1298,54 @@ async function savePlaylist() {
   if (!confirm(todo.length + "곡 (약 " + mb + "MB)을 이 기기에 저장할까요?")) return;
   runSave(todo, "플레이리스트 저장");
 }
-
+/* ---------- 최근 들은 곡 자동 저장 (오래 안 들은 곡부터 지움) ---------- */
+let autoKeys = new Set(), autoBusy = new Set(), autoDone = null;
+const autoOn = () => localStorage.getItem("autosave") !== "0";
+const autoCap = () => Number(localStorage.getItem("autocap")) || 1000; // MB
+const autoMeta = () => { try { return JSON.parse(localStorage.getItem("autoMeta") || "{}"); } catch { return {}; } };
+const autoMetaSave = (m) => { try { localStorage.setItem("autoMeta", JSON.stringify(m)); } catch {} };
+const isCell = () => !!(navigator.connection && navigator.connection.type === "cellular");
+function autoTouch(k) {
+  const m = autoMeta();
+  if (m[k]) { m[k].t = Date.now(); autoMetaSave(m); }
+}
+async function autoPut(t, blob) {
+  const k = t.file_key;
+  if (!autoOn() || saved.has(k) || autoKeys.has(k)) return;
+  await store("readwrite", (x) => x.put(blob, k), "auto");
+  autoKeys.add(k);
+  const m = autoMeta();
+  m[k] = { s: blob.size, t: Date.now() };
+  const cap = autoCap() * 1048576;
+  let total = Object.values(m).reduce((n, v) => n + v.s, 0);
+  for (const key of Object.keys(m).sort((a, b) => m[a].t - m[b].t)) {
+    if (total <= cap) break;
+    if (key === k) continue;
+    try { await store("readwrite", (x) => x.delete(key), "auto"); } catch {}
+    total -= m[key].s; delete m[key]; autoKeys.delete(key);
+  }
+  autoMetaSave(m);
+}
+async function autoSave(t) {
+  const k = t.file_key;
+  if (saved.has(k) || autoKeys.has(k) || autoBusy.has(k) || !navigator.onLine) return;
+  const pl = (() => { try { return JSON.parse(localStorage.getItem("plays") || "{}"); } catch { return {}; } })();
+  pl[k] = (pl[k] || 0) + 1;
+  try { localStorage.setItem("plays", JSON.stringify(pl)); } catch {}
+  if (isCell() && pl[k] < 2) return; // 모바일 데이터에서는 두 번째로 들을 때부터 저장
+  autoBusy.add(k);
+  try {
+    const res = await fetch(await urlFor(k));
+    if (!res.ok || Number(res.headers.get("Content-Length")) > 95 * 1048576) return;
+    await autoPut(t, await res.blob());
+  } catch {} finally { autoBusy.delete(k); }
+}
+audio.addEventListener("timeupdate", () => {
+  if (!autoOn() || !curId || autoDone === curId || audio.paused || audio.currentTime < 30) return;
+  autoDone = curId;
+  const t = tracks[byId(curId)];
+  if (t) autoSave(t);
+});
 async function menu(t, mode) {
   const labels = [], acts = [];
   const add = (l, f) => { labels.push(l); acts.push(f); };
@@ -2080,6 +2144,9 @@ function renderSettings() {
   $("#setNotif").checked = notifOn();
   $("#setPre").checked = preOn();
   $("#setWa").checked = waOn();
+  $("#setAutoSave").checked = autoOn();
+  $("#autoCap").value = String(autoCap());
+  $("#autoInfo").textContent = autoKeys.size + "곡 · 약 " + Math.round(Object.values(autoMeta()).reduce((n, v) => n + v.s, 0) / 1048576) + "MB (오래 안 들은 곡부터 자동으로 지워져요)";  
   $("#hidInfo").textContent = tracks.filter((t) => hiddenSet.has(t.id)).length + "곡 숨김";
   $("#dbgView").textContent = dbgLog.join("\n") || "(아직 기록이 없어요)";
   $("#dbgView").scrollTop = $("#dbgView").scrollHeight;
