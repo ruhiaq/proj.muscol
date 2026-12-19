@@ -2029,6 +2029,8 @@ function openNP() {
   if (!curId) return;
   toggleQueue(false);
   npEl.classList.add("open");
+  $("#npQ")._jump = true; $("#sideQ")._jump = true;
+  renderNPQ();  
   document.body.style.overflow = "hidden";
 }
 function closeNP() {
@@ -2231,8 +2233,9 @@ function fillQ(box) {
     
   if (qpos >= queue.length - 1) box.append(lab("마지막 곡이에요"));
   const cur = box.querySelector(".nq.on"), sc = box.closest(".np-pane, #side");
-  if (cur && sc && sc.scrollHeight > sc.clientHeight)
+  if (box._jump && cur && sc && sc.scrollHeight > sc.clientHeight)
     sc.scrollTop += cur.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3;
+  box._jump = false; // 지금 곡으로 이동은 재생 화면을 열 때 한 번만
 }
 function refreshQueueUIs() { if (qOpen()) renderQueue(); renderNPQ(); }
 $("#npClose").onclick = closeNP;
