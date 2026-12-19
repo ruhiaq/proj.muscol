@@ -304,6 +304,8 @@ button.sm{padding:6px 12px;border-radius:14px;background:var(--card);border:1px 
   .volrow span{min-width:0;font-size:12px;white-space:nowrap}
   .volrow button.sm{padding:6px 9px;font-size:12px;white-space:nowrap}
 }  
+.brand{cursor:pointer;-webkit-tap-highlight-color:transparent}
+@media (max-width:899px){.top{position:sticky;top:-100px}}  
 </style>
 </head>
 <body>
@@ -2567,6 +2569,7 @@ $("#lbtn").onclick = async () => {
   catch (e) { $("#lerr").textContent = e.message; }
 };
 $("#logout").onclick = logout;
+document.querySelector(".brand").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });  
 window.addEventListener("online", () => { if (S) load().catch(() => {}); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 (async () => {
