@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     /** 알림창/이어폰 버튼 → 웹 화면의 JS로 전달 */
     static void js(final String code) {
         final WebView w = web;
-        if (w != null) w.post(() -> w.evaluateJavascript(code, null));
+        if (w != null) w.post(() -> { w.resumeTimers(); w.evaluateJavascript(code, null); });
     }
 
     /** 웹 화면(index.html)이 부르는 연결 통로: window.MuseNative */
@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false); // 백그라운드에서 다음 곡 자동 재생에 필요
         s.setAllowFileAccess(false);
+        w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); // 화면에 안 보여도 웹 화면 프로세스를 얼리지 않게        
         w.addJavascriptInterface(new Bridge(), "MuseNative");
 
         w.setWebViewClient(new WebViewClient() {
